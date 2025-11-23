@@ -1,10 +1,11 @@
 // Sistema de armazenamento com fallback para localStorage
-window.StorageManager = window.StorageManager || class StorageManager {
-        constructor() {
-            this.dbName = 'WriteboxDB';
-            this.db = null;
-            this.useMongoDBWhenAvailable = true;
-        }
+class StorageManager {
+    constructor() {
+        this.dbName = 'WriteboxDB';
+        this.db = null;
+        this.useMongoDBWhenAvailable = true;
+        this.initPromise = this.init();
+    }
 
     async init() {
         return new Promise((resolve, reject) => {
