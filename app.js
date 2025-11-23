@@ -298,18 +298,24 @@ class DocumentsManager {
         }
 
         this.grid.innerHTML = filtered.map(doc => {
-            let typeLabel = 'Documento';
-            if (doc.type === 'chat') typeLabel = '💬 Chat';
-            else if (doc.type === 'transcription') typeLabel = '🎤 Transcrição';
-            else if (doc.type === 'editor') typeLabel = '📝 Documento';
+            let typeLabel = '📝 Documento';
+            let typeColor = '#007AFF';
+            
+            if (doc.type === 'chat') {
+                typeLabel = '💬 Chat';
+                typeColor = '#34C759';
+            } else if (doc.type === 'transcription') {
+                typeLabel = '🎤 Transcrição';
+                typeColor = '#FF9500';
+            }
             
             return `
             <div class="doc-card" data-id="${doc.id}" data-type="${doc.type || 'editor'}">
-                <div class="doc-card-type">${typeLabel}</div>
+                <div class="doc-card-type" style="color: ${typeColor}">${typeLabel}</div>
                 <div class="doc-card-title">${doc.title}</div>
                 <div class="doc-card-preview">${this.getPreview(doc.content)}</div>
                 <div class="doc-card-meta">
-                    <span>${new Date(doc.lastModified || doc.timestamp).toLocaleDateString()}</span>
+                    <span>${new Date(doc.lastModified || doc.timestamp || doc.date).toLocaleDateString()}</span>
                     <span>${this.getWordCount(doc.content)} palavras</span>
                     <button class="download-btn" data-id="${doc.id}" title="Baixar TXT">↓</button>
                 </div>
@@ -358,11 +364,19 @@ class DocumentsManager {
         if (doc) {
             // Navegar para página correta baseado no tipo
             if (doc.type === 'chat') {
-                // TODO: Implementar abertura de chat
+                // Carregar chat
                 this.navigationManager.navigateTo('chat');
+                if (window.chat && doc.messages) {
+                    window.chat.messages = doc.messages;
+                    window.chat.renderMessages();
+                }
             } else if (doc.type === 'transcription') {
-                // TODO: Implementar abertura de transcrição
+                // Carregar transcrição
                 this.navigationManager.navigateTo('transcription');
+                if (window.transcription && doc.text) {
+                    window.transcription.currentTranscript = doc.text;
+                    window.transcription.updateTranscriptDisplay(doc.text, '');
+                }
             } else {
                 // Padrão: editor
                 this.editorManager.loadDocument(doc);
@@ -735,8 +749,16 @@ class ChatManager {
         if (this.messages.length === 0) return;
         
         try {
+            // Gerar título baseado na primeira mensagem
+            const firstUserMsg = this.messages.find(m => m.role === 'user');
+            const title = firstUserMsg ? 
+                `💬 ${firstUserMsg.content.substring(0, 50)}${firstUserMsg.content.length > 50 ? '...' : ''}` : 
+                '💬 Chat sem título';
+            
             const chatData = {
-                id: 1,
+                id: Date.now().toString(),
+                title: title,
+                content: this.messages.map(m => `**${m.role === 'user' ? 'Você' : 'IA'}:** ${m.content}`).join('\n\n'),
                 messages: this.messages,
                 type: 'chat',
                 timestamp: Date.now(),
@@ -744,7 +766,8 @@ class ChatManager {
                 lastModified: new Date().toISOString()
             };
             
-            await this.storage.save('chatHistory', chatData);
+            // Salvar como documento para aparecer em "Meus Documentos"
+            await this.storage.save('documents', chatData);
             
             // Também salvar no localStorage como backup
             localStorage.setItem('writebox-current-chat', JSON.stringify(chatData));
@@ -752,7 +775,7 @@ class ChatManager {
             console.error('Erro ao salvar histórico:', error);
             // Fallback para localStorage
             localStorage.setItem('writebox-current-chat', JSON.stringify({
-                id: 1,
+                id: Date.now().toString(),
                 messages: this.messages,
                 timestamp: Date.now(),
                 date: new Date().toLocaleString()
@@ -1058,6 +1081,11 @@ class TranscriptionManager {
             `;
             this.liveStatus.style.display = 'none';
             this.isRecording = false;
+            
+            // Auto-save quando parar de gravar
+            if (this.currentTranscript.trim()) {
+                this.saveTranscript();
+            }
         } else {
             const placeholder = this.transcriptText.querySelector('.placeholder');
             if (placeholder) placeholder.remove();
@@ -1416,15 +1444,22 @@ class TranscriptionManager {
             return;
         }
 
+        const preview = this.currentTranscript.substring(0, 50);
         const transcript = {
+            id: Date.now().toString(),
             text: this.currentTranscript,
+            content: this.currentTranscript,
             language: this.languageSelect.value,
             date: new Date().toISOString(),
-            title: `Transcrição ${new Date().toLocaleDateString()}`
+            title: `🎤 ${preview}${this.currentTranscript.length > 50 ? '...' : ''}`,
+            type: 'transcription',
+            timestamp: Date.now(),
+            lastModified: new Date().toISOString()
         };
 
         try {
-            await this.storage.save('transcriptions', transcript);
+            // Salvar como documento para aparecer em "Meus Documentos"
+            await this.storage.save('documents', transcript);
             alert('Transcrição salva com sucesso!');
         } catch (error) {
             console.error('Erro ao salvar:', error);
