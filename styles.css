@@ -359,6 +359,45 @@ body {
     justify-content: space-between;
 }
 
+.doc-card-type {
+    font-size: 12px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    margin-bottom: 12px;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.doc-card-type svg {
+    flex-shrink: 0;
+}
+
+.download-btn {
+    background: none;
+    border: 1px solid var(--border-color);
+    color: var(--accent-color);
+    cursor: pointer;
+    padding: 6px 8px;
+    border-radius: 4px;
+    font-size: 14px;
+    transition: all 0.2s ease;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.download-btn:hover {
+    background: var(--accent-color);
+    color: white;
+    border-color: var(--accent-color);
+}
+
+.download-btn svg {
+    display: block;
+}
+
 /* Chat Page */
 .chat-container {
     max-width: 900px;
@@ -1162,7 +1201,6 @@ body {
     background: var(--accent-color);
     color: white;
     border-color: var(--accent-color);
-    transform: translateY(-1px);
 }
 
 .btn-history svg {

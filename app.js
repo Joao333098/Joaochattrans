@@ -298,26 +298,48 @@ class DocumentsManager {
         }
 
         this.grid.innerHTML = filtered.map(doc => {
-            let typeLabel = '📝 Documento';
+            let typeLabel = 'Documento';
             let typeColor = '#007AFF';
+            let typeIcon = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
+                <polyline points="14 2 14 8 20 8"/>
+            </svg>`;
             
             if (doc.type === 'chat') {
-                typeLabel = '💬 Chat';
+                typeLabel = 'Chat IA';
                 typeColor = '#34C759';
+                typeIcon = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
+                </svg>`;
             } else if (doc.type === 'transcription') {
-                typeLabel = '🎤 Transcrição';
+                typeLabel = 'Transcrição';
                 typeColor = '#FF9500';
+                typeIcon = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/>
+                    <path d="M19 10v2a7 7 0 0 1-14 0v-2"/>
+                    <line x1="12" y1="19" x2="12" y2="23"/>
+                    <line x1="8" y1="23" x2="16" y2="23"/>
+                </svg>`;
             }
             
             return `
             <div class="doc-card" data-id="${doc.id}" data-type="${doc.type || 'editor'}">
-                <div class="doc-card-type" style="color: ${typeColor}">${typeLabel}</div>
+                <div class="doc-card-type" style="color: ${typeColor}">
+                    ${typeIcon}
+                    <span>${typeLabel}</span>
+                </div>
                 <div class="doc-card-title">${doc.title}</div>
                 <div class="doc-card-preview">${this.getPreview(doc.content)}</div>
                 <div class="doc-card-meta">
                     <span>${new Date(doc.lastModified || doc.timestamp || doc.date).toLocaleDateString()}</span>
                     <span>${this.getWordCount(doc.content)} palavras</span>
-                    <button class="download-btn" data-id="${doc.id}" title="Baixar TXT">↓</button>
+                    <button class="download-btn" data-id="${doc.id}" title="Baixar TXT">
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+                            <polyline points="7 10 12 15 17 10"/>
+                            <line x1="12" y1="15" x2="12" y2="3"/>
+                        </svg>
+                    </button>
                 </div>
             </div>
         `}).join('');
@@ -364,23 +386,30 @@ class DocumentsManager {
         if (doc) {
             // Navegar para página correta baseado no tipo
             if (doc.type === 'chat') {
-                // Carregar chat
+                // Carregar chat e restaurar contexto completo
                 this.navigationManager.navigateTo('chat');
                 if (window.chat && doc.messages) {
                     window.chat.messages = doc.messages;
                     window.chat.renderMessages();
+                    // Salvar como conversa atual
+                    localStorage.setItem('writebox-current-chat', JSON.stringify({
+                        id: doc.id,
+                        messages: doc.messages,
+                        timestamp: doc.timestamp,
+                        date: doc.date
+                    }));
                 }
             } else if (doc.type === 'transcription') {
                 // Carregar transcrição
                 this.navigationManager.navigateTo('transcription');
-                if (window.transcription && doc.text) {
-                    window.transcription.currentTranscript = doc.text;
-                    window.transcription.updateTranscriptDisplay(doc.text, '');
+                if (window.transcription) {
+                    window.transcription.currentTranscript = doc.text || doc.content;
+                    window.transcription.updateTranscriptDisplay(doc.text || doc.content, '');
                 }
             } else {
                 // Padrão: editor
-                this.editorManager.loadDocument(doc);
                 this.navigationManager.navigateTo('editor');
+                this.editorManager.loadDocument(doc);
             }
         }
     }
@@ -612,8 +641,9 @@ class ChatManager {
         try {
             this.sendBtn.disabled = true;
             
-            // Buscar documentos para contexto se toggle estiver ativado
+            // Buscar documentos e histórico para contexto
             let documentsContext = '';
+            let conversationContext = '';
             const useDocuments = document.getElementById('chat-docs-toggle')?.checked !== false;
             
             if (useDocuments) {
@@ -624,14 +654,24 @@ class ChatManager {
                         documentsContext = '\n\nDocumentos disponíveis para consulta:\n' + 
                             recentDocs.map(d => `- "${d.title}": ${d.content.replace(/<[^>]*>/g, '').substring(0, 150)}...`).join('\n');
                     }
+                    
+                    // Adicionar contexto de conversas anteriores do chat
+                    const chatDocs = docs.filter(d => d.type === 'chat').slice(-3);
+                    if (chatDocs.length > 0) {
+                        conversationContext = '\n\nConversas anteriores (para contexto):\n' +
+                            chatDocs.map(c => {
+                                const preview = c.messages ? c.messages.slice(-2).map(m => `${m.role}: ${m.content.substring(0, 80)}`).join('\n') : '';
+                                return `- "${c.title}":\n${preview}`;
+                            }).join('\n\n');
+                    }
                 } catch (error) {
                     console.log('Não foi possível carregar documentos para contexto');
                 }
             }
             
             const systemInstruction = 'Você é um assistente inteligente e prestativo. ' +
-                (useDocuments ? 'Você tem acesso aos documentos do usuário e pode consultá-los quando perguntado. ' : '') +
-                documentsContext;
+                (useDocuments ? 'Você tem acesso aos documentos do usuário e pode consultá-los quando perguntado. Você também tem acesso ao histórico de conversas anteriores para manter continuidade. ' : '') +
+                documentsContext + conversationContext;
             
             const response = await fetch('/api/chat', {
                 method: 'POST',
