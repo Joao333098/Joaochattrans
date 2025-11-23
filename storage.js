@@ -212,9 +212,13 @@ class StorageManager {
     }
 };
 
+// Exportar como global
+window.StorageManager = StorageManager;
+
+// Inicializar e disparar evento
 (async function() {
-    if (!window.storageManager) {
-        window.storageManager = new StorageManager();
-        await window.storageManager.init();
-    }
+    window.storageManager = new StorageManager();
+    await window.storageManager.initPromise;
+    console.log('✓ Storage inicializado');
+    window.dispatchEvent(new Event('storage-ready'));
 })();
