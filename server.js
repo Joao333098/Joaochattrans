@@ -105,6 +105,12 @@ class BigModelClient {
     }
 
     async generateContent(model, messages, options = {}) {
+        // Ensure messages is an array
+        let messageArray = Array.isArray(messages) ? messages : [];
+        if (!messageArray || messageArray.length === 0) {
+            messageArray = [];
+        }
+
         const tools = [];
         
         // Add web search tool if enabled
@@ -118,7 +124,7 @@ class BigModelClient {
 
         const requestBody = {
             model: model,
-            messages: messages,
+            messages: messageArray,
             temperature: options.temperature || 0.7,
             top_p: options.topP || 0.95,
             max_tokens: options.maxTokens || 2048,
@@ -140,7 +146,7 @@ class BigModelClient {
         if (options.systemInstruction) {
             requestBody.messages = [
                 { role: 'system', content: options.systemInstruction },
-                ...messages
+                ...messageArray
             ];
         }
 
@@ -283,7 +289,12 @@ app.post('/api/chat', async (req, res) => {
             return res.status(500).json({ error: 'Chat API key não configurada' });
         }
 
-        const { messages, systemInstruction } = req.body;
+        let { messages, systemInstruction } = req.body;
+        
+        // Ensure messages is an array
+        if (!Array.isArray(messages)) {
+            messages = [];
+        }
 
         const response = await retryWithBackoff(async () => {
             return await aiChat.generateContent('glm-4', messages, {
