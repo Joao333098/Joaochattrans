@@ -292,20 +292,46 @@ class DocumentsManager {
                 <div class="doc-card-meta">
                     <span>${new Date(doc.lastModified).toLocaleDateString()}</span>
                     <span>${this.getWordCount(doc.content)} palavras</span>
+                    <button class="download-btn" data-id="${doc.id}" title="Baixar TXT">↓</button>
                 </div>
             </div>
         `).join('');
 
         // Add click handlers
         this.grid.querySelectorAll('.doc-card').forEach(card => {
-            card.addEventListener('click', () => {
-                let id = card.dataset.id;
-                if (/^\d+$/.test(id)) {
-                    id = parseInt(id);
+            card.addEventListener('click', (e) => {
+                if (e.target.closest('.download-btn')) {
+                    const docId = e.target.closest('.download-btn').dataset.id;
+                    this.downloadDocument(docId);
+                } else {
+                    let id = card.dataset.id;
+                    if (/^\d+$/.test(id)) {
+                        id = parseInt(id);
+                    }
+                    this.openDocument(id);
                 }
-                this.openDocument(id);
             });
         });
+    }
+
+    async downloadDocument(id) {
+        try {
+            const response = await fetch(`/api/documents/download/${id}`);
+            if (!response.ok) throw new Error('Erro ao baixar');
+            
+            const blob = await response.blob();
+            const url = window.URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `documento_${id}.txt`;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            window.URL.revokeObjectURL(url);
+        } catch (error) {
+            console.error('Erro ao baixar documento:', error);
+            alert('Erro ao baixar documento');
+        }
     }
 
     async openDocument(id) {

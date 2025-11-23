@@ -403,6 +403,32 @@ app.get('/api/documents/:id', async (req, res) => {
     }
 });
 
+app.get('/api/documents/download/:id', async (req, res) => {
+    try {
+        if (!storageConnected) {
+            return res.status(503).json({ 
+                error: 'B2 não disponível',
+                useLocalStorage: true 
+            });
+        }
+
+        const document = await b2Storage.get('documents', req.params.id);
+        if (!document) {
+            return res.status(404).json({ error: 'Documento não encontrado' });
+        }
+
+        const text = document.content.replace(/<br>/g, '\n').replace(/<[^>]*>/g, '');
+        const title = document.title || 'documento';
+        
+        res.setHeader('Content-Disposition', `attachment; filename="${title}.txt"`);
+        res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+        res.send(text);
+    } catch (error) {
+        console.error('Erro ao baixar documento:', error);
+        res.status(500).json({ error: 'Erro ao baixar documento' });
+    }
+});
+
 app.delete('/api/documents/:id', async (req, res) => {
     try {
         if (!storageConnected) {

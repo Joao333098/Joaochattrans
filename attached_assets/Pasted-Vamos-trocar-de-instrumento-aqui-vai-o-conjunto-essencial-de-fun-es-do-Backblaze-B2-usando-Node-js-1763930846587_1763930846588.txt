@@ -1,0 +1,151 @@
+Vamos trocar de instrumento: aqui vai o conjunto essencial de funções do Backblaze B2 usando Node.js, todas baseadas no SDK oficial backblaze-b2. O estilo é direto, e cada operação é uma pequena engrenagem do maquinário maior.
+
+Instalação:
+
+npm install backblaze-b2
+
+Pequeno bloco de inicialização para reaproveitar em todos os exemplos:
+
+const B2 = require('backblaze-b2');
+
+const b2 = new B2({
+    applicationKeyId: 'SEU_KEY_ID',
+    applicationKey: 'SEU_KEY'
+});
+
+async function init() {
+    await b2.authorize();
+}
+
+init();
+
+Depois de autorizado, você pode usar as funções abaixo.
+
+⸻
+
+Upload de arquivo
+
+O ato de mandar algo para o B2.
+
+async function upload() {
+    const bucketId = 'SEU_BUCKET_ID';
+
+    const uploadUrl = await b2.getUploadUrl({ bucketId });
+    const response = await b2.uploadFile({
+        uploadUrl: uploadUrl.data.uploadUrl,
+        uploadAuthToken: uploadUrl.data.authorizationToken,
+        fileName: 'arquivo.txt',
+        data: require('fs').readFileSync('local/arquivo.txt')
+    });
+
+    console.log('Enviado!', response.data);
+}
+
+
+⸻
+
+Download de arquivo
+
+Para puxar o arquivo de volta.
+
+async function download() {
+    const response = await b2.downloadFileByName({
+        bucketName: 'meu-bucket',
+        fileName: 'arquivo.txt'
+    });
+
+    require('fs').writeFileSync('baixado.txt', response.data);
+}
+
+Se quiser baixar por ID:
+
+await b2.downloadFileById({ fileId: 'ID_DO_ARQUIVO' });
+
+
+⸻
+
+Listar arquivos
+
+Uma janela para o que está guardado.
+
+async function listar() {
+    const result = await b2.listFileNames({
+        bucketId: 'SEU_BUCKET_ID',
+        maxFileCount: 1000
+    });
+
+    result.data.files.forEach(f => {
+        console.log(f.fileName, f.size);
+    });
+}
+
+
+⸻
+
+Deletar arquivo
+
+A arte de limpar espaço.
+
+async function deletar() {
+    await b2.deleteFileVersion({
+        fileName: 'arquivo.txt',
+        fileId: 'ID_DA_VERSAO'
+    });
+}
+
+O B2 exige que você informe também o fileId. Pode obtê-lo assim:
+
+const versions = await b2.listFileVersions({
+    bucketId: 'SEU_BUCKET_ID',
+    maxFileCount: 100
+});
+console.log(versions.data.files);
+
+
+⸻
+
+Criar bucket
+
+Para montar uma nova “caixa”.
+
+await b2.createBucket({
+    bucketName: 'novo-bucket',
+    bucketType: 'allPrivate'
+});
+
+
+⸻
+
+Obter info de um bucket
+
+await b2.getBucket({ bucketId: 'SEU_BUCKET_ID' });
+
+
+⸻
+
+Atualizar bucket (abrir, fechar, trocar tipo)
+
+await b2.updateBucket({
+    bucketId: 'SEU_BUCKET_ID',
+    bucketType: 'allPublic'
+});
+
+
+⸻
+
+Obter URL de download público
+
+Útil quando o bucket é público.
+
+const { data } = await b2.getDownloadAuthorization({
+    bucketId: 'SEU_BUCKET_ID',
+    fileNamePrefix: '',
+    validDurationInSeconds: 3600
+});
+
+
+⸻
+
+Resumo mental
+
+Upload, download, listagem, deleção, versionamento e controle de bucket — essas são as engrenagens principais. Com isso, dá para construir desde pequenos servidores de mídia até backups automáticos ou pipelines mais audaciosos.
