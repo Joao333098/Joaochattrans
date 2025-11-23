@@ -209,7 +209,7 @@ app.post('/api/generate', async (req, res) => {
         ];
 
         const response = await retryWithBackoff(async () => {
-            return await aiEditor.generateContent('glm-4', messages, {
+            return await aiEditor.generateContent('glm-4-flash', messages, {
                 systemInstruction,
                 temperature,
                 thinking: useThinking,
@@ -241,7 +241,7 @@ app.post('/api/analyze-image', async (req, res) => {
         ];
 
         const response = await retryWithBackoff(async () => {
-            return await aiFileAnalysis.generateContent('glm-4', messages, {
+            return await aiFileAnalysis.generateContent('glm-4.1v-thinking-flash', messages, {
                 webSearch: false
             });
         });
@@ -268,7 +268,7 @@ app.post('/api/generate-title', async (req, res) => {
         ];
 
         const response = await retryWithBackoff(async () => {
-            return await aiEditor.generateContent('glm-4', messages, {
+            return await aiEditor.generateContent('glm-4-flash', messages, {
                 maxTokens: 100,
                 temperature: 0.5,
                 webSearch: false
@@ -297,7 +297,7 @@ app.post('/api/chat', async (req, res) => {
         }
 
         const response = await retryWithBackoff(async () => {
-            return await aiChat.generateContent('glm-4', messages, {
+            return await aiChat.generateContent('glm-4-flash', messages, {
                 systemInstruction: systemInstruction || 'Você é um assistente inteligente e prestativo.',
                 thinking: true,
                 webSearch: true
@@ -343,7 +343,7 @@ app.post('/api/transcription-enhance', async (req, res) => {
         ];
 
         const response = await retryWithBackoff(async () => {
-            return await aiTranscription.generateContent('glm-4', messages, {
+            return await aiTranscription.generateContent('glm-4-flash', messages, {
                 webSearch: false
             });
         });
