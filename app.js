@@ -469,6 +469,20 @@ class ChatManager {
         this.renderMessages();
         document.getElementById('chat-history-modal').style.display = 'none';
     }
+
+    async loadHistory() {
+        try {
+            const history = await this.storage.getAll('chatHistory');
+            if (history && history.length > 0) {
+                const lastChat = history.sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0))[0];
+                this.messages = lastChat.messages || [];
+            }
+            this.renderMessages();
+        } catch (error) {
+            console.error('Erro ao carregar histórico:', error);
+            this.renderMessages();
+        }
+    }
     
     deleteChatHistory(index) {
         if (!confirm('Deseja excluir esta conversa?')) return;
@@ -485,6 +499,37 @@ class ChatManager {
         }
         
         this.showChatHistory();
+    }
+
+    renderMessages() {
+        if (!this.messagesContainer) return;
+        
+        if (this.messages.length === 0) {
+            this.messagesContainer.innerHTML = `
+                <div class="chat-welcome">
+                    <svg width="64" height="64" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+                        <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
+                    </svg>
+                    <h2>Como posso ajudar?</h2>
+                    <p>Envie mensagens, PDFs, fotos e faça perguntas!</p>
+                </div>
+            `;
+            return;
+        }
+        
+        this.messagesContainer.innerHTML = this.messages.map(msg => `
+            <div class="message ${msg.role === 'user' ? 'user-message' : 'ai-message'}">
+                <div class="message-content">${this.escapeHtml(msg.content)}</div>
+            </div>
+        `).join('');
+        
+        this.messagesContainer.scrollTop = this.messagesContainer.scrollHeight;
+    }
+
+    escapeHtml(text) {
+        const div = document.createElement('div');
+        div.textContent = text;
+        return div.innerHTML;
     }
 
     async sendMessage() {
