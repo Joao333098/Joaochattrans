@@ -1,7 +1,7 @@
 const express = require('express');
 const path = require('path');
 const fs = require('fs');
-const { GoogleGenAI } = require('@google/genai');
+const https = require('https');
 const b2Storage = require('./b2Storage');
 
 const app = express();
@@ -36,7 +36,7 @@ async function connectToStorage() {
 }
 
 // Load config
-let config = { gemini: { editor: '', chat: '', transcription: '', fileAnalysis: '' } };
+let config = { bigmodel: { editor: '', chat: '', transcription: '', fileAnalysis: '', webSearch: true, thinkingEnabled: true } };
 try {
     const configPath = path.join(__dirname, 'config.json');
     if (fs.existsSync(configPath)) {
@@ -46,34 +46,132 @@ try {
     console.error('Erro ao carregar config.json:', error);
 }
 
-// Initialize Gemini AI with separate keys
-const editorKey = config.gemini.editor || process.env.GEMINI_EDITOR_KEY || '';
-const chatKey = config.gemini.chat || process.env.GEMINI_CHAT_KEY || '';
-const transcriptionKey = config.gemini.transcription || process.env.GEMINI_TRANSCRIPTION_KEY || '';
-const fileAnalysisKey = config.gemini.fileAnalysis || process.env.GEMINI_FILE_ANALYSIS_KEY || '';
+// Initialize BigModel API keys
+const editorKey = config.bigmodel?.editor || process.env.BIGMODEL_EDITOR_KEY || '';
+const chatKey = config.bigmodel?.chat || process.env.BIGMODEL_CHAT_KEY || '';
+const transcriptionKey = config.bigmodel?.transcription || process.env.BIGMODEL_TRANSCRIPTION_KEY || '';
+const fileAnalysisKey = config.bigmodel?.fileAnalysis || process.env.BIGMODEL_FILE_ANALYSIS_KEY || '';
+const webSearchEnabled = config.bigmodel?.webSearch !== false;
+const thinkingEnabled = config.bigmodel?.thinkingEnabled !== false;
 
-if (!editorKey || !chatKey || !transcriptionKey || !fileAnalysisKey) {
-    console.error('⚠️  Algumas GEMINI_API_KEYs não estão configuradas!');
-    console.error('📝 Edite o arquivo config.json e cole suas chaves da API do Gemini');
-    console.error('🔑 Obtenha suas chaves em: https://aistudio.google.com/apikey');
+const placeholderValue = 'COLE_SUA_CHAVE_AQUI';
+
+function isKeyValid(key) {
+    return key && key !== placeholderValue;
 }
 
-const aiEditor = editorKey ? new GoogleGenAI({ apiKey: editorKey }) : null;
-const aiChat = chatKey ? new GoogleGenAI({ apiKey: chatKey }) : null;
-const aiTranscription = transcriptionKey ? new GoogleGenAI({ apiKey: transcriptionKey }) : null;
-const aiFileAnalysis = fileAnalysisKey ? new GoogleGenAI({ apiKey: fileAnalysisKey }) : null;
+if (!isKeyValid(editorKey) || !isKeyValid(chatKey) || !isKeyValid(transcriptionKey) || !isKeyValid(fileAnalysisKey)) {
+    console.error('⚠️  Algumas chaves BigModel não estão configuradas!');
+    console.error('📝 Edite o arquivo config.json e cole suas chaves da API do BigModel');
+    console.error('🔑 Obtenha suas chaves em: https://open.bigmodel.cn');
+}
+
+// BigModel API wrapper
+class BigModelClient {
+    constructor(apiKey) {
+        this.apiKey = apiKey;
+        this.baseURL = 'https://open.bigmodel.cn/api/paas/v4';
+    }
+
+    async request(endpoint, options = {}) {
+        return new Promise((resolve, reject) => {
+            const url = new URL(`${this.baseURL}${endpoint}`);
+            
+            const requestOptions = {
+                method: options.method || 'POST',
+                headers: {
+                    'Authorization': `Bearer ${this.apiKey}`,
+                    'Content-Type': 'application/json',
+                    ...options.headers
+                }
+            };
+
+            const req = https.request(url, requestOptions, (res) => {
+                let data = '';
+                res.on('data', chunk => data += chunk);
+                res.on('end', () => {
+                    try {
+                        const parsed = JSON.parse(data);
+                        if (res.statusCode >= 400) {
+                            reject(new Error(`BigModel API Error: ${parsed.error?.message || data}`));
+                        } else {
+                            resolve(parsed);
+                        }
+                    } catch (e) {
+                        reject(new Error(`Failed to parse response: ${data}`));
+                    }
+                });
+            });
+
+            req.on('error', reject);
+            
+            if (options.body) {
+                req.write(JSON.stringify(options.body));
+            }
+            req.end();
+        });
+    }
+
+    async generateContent(model, messages, options = {}) {
+        const tools = [];
+        
+        // Add web search tool
+        if (webSearchEnabled && options.webSearch !== false) {
+            tools.push({
+                type: 'web_search',
+                enable: true,
+                search_engine: 'search_std'
+            });
+        }
+
+        const requestBody = {
+            model: model,
+            messages: messages,
+            temperature: options.temperature || 0.7,
+            top_p: options.topP || 0.95,
+            max_tokens: options.maxTokens || 2048,
+            stream: false
+        };
+
+        // Add thinking for reasoning models
+        if (thinkingEnabled && options.thinking !== false && model === 'glm-4-reasoning') {
+            requestBody.thinking = {
+                type: 'enabled',
+                budget_tokens: 10000
+            };
+        }
+
+        if (tools.length > 0) {
+            requestBody.tools = tools;
+        }
+
+        if (options.systemInstruction) {
+            requestBody.messages = [
+                { role: 'system', content: options.systemInstruction },
+                ...messages
+            ];
+        }
+
+        return this.request('/chat/completions', {
+            method: 'POST',
+            body: requestBody
+        });
+    }
+}
+
+const aiEditor = isKeyValid(editorKey) ? new BigModelClient(editorKey) : null;
+const aiChat = isKeyValid(chatKey) ? new BigModelClient(chatKey) : null;
+const aiTranscription = isKeyValid(transcriptionKey) ? new BigModelClient(transcriptionKey) : null;
+const aiFileAnalysis = isKeyValid(fileAnalysisKey) ? new BigModelClient(fileAnalysisKey) : null;
 
 // Rate limiting helper
-const requestQueue = new Map();
-
 async function retryWithBackoff(fn, maxRetries = 3, initialDelay = 1000) {
     for (let attempt = 0; attempt < maxRetries; attempt++) {
         try {
             return await fn();
         } catch (error) {
-            if (error.status === 429) {
-                const retryAfter = error.message.match(/retry in ([\d.]+)s/)?.[1];
-                const delay = retryAfter ? parseFloat(retryAfter) * 1000 : initialDelay * Math.pow(2, attempt);
+            if (error.message.includes('429')) {
+                const delay = initialDelay * Math.pow(2, attempt);
                 
                 if (attempt < maxRetries - 1) {
                     console.log(`Rate limit hit. Retrying in ${delay}ms...`);
@@ -88,7 +186,7 @@ async function retryWithBackoff(fn, maxRetries = 3, initialDelay = 1000) {
 
 // API Routes
 
-// Generate content with Gemini (Editor) - with thinking mode and advanced configs
+// Generate content with BigModel (Editor)
 app.post('/api/generate', async (req, res) => {
     try {
         if (!aiEditor) {
@@ -97,75 +195,69 @@ app.post('/api/generate', async (req, res) => {
 
         const { prompt, systemInstruction, useThinking = true, temperature = 0.7 } = req.body;
 
-        const config = {
-            temperature,
-            topP: 0.95,
-            topK: 40
-        };
-
-        if (systemInstruction) {
-            config.systemInstruction = systemInstruction;
-        }
-
-        // Configure thinking mode (disabled by default for faster responses)
-        if (!useThinking) {
-            config.thinkingConfig = { thinkingBudget: 0 };
-        }
+        const messages = [
+            { role: 'user', content: prompt }
+        ];
 
         const response = await retryWithBackoff(async () => {
-            return await aiEditor.models.generateContent({
-                model: 'gemini-2.5-flash',
-                contents: [{ role: 'user', parts: [{ text: prompt }] }],
-                config
+            return await aiEditor.generateContent('glm-4-plus', messages, {
+                systemInstruction,
+                temperature,
+                thinking: useThinking,
+                webSearch: true
             });
         });
 
-        const text = response.candidates?.[0]?.content?.parts?.[0]?.text || '';
+        const text = response.choices?.[0]?.message?.content || '';
         res.json({ text });
     } catch (error) {
-        console.error('Error generating content:', error);
-        if (error.status === 429) {
-            res.status(429).json({ error: 'Limite de requisições atingido. Aguarde alguns segundos e tente novamente.' });
-        } else {
-            res.status(500).json({ error: 'Erro ao gerar conteúdo com IA' });
-        }
+        console.error('Erro ao gerar conteúdo:', error);
+        res.status(500).json({ error: 'Erro ao gerar conteúdo com IA' });
     }
 });
 
-// Analyze image with Gemini (File Analysis)
+// Analyze image with BigModel
 app.post('/api/analyze-image', async (req, res) => {
     try {
         if (!aiFileAnalysis) {
             return res.status(500).json({ error: 'File Analysis API key não configurada' });
         }
 
-        const { imageData, mimeType, prompt } = req.body;
+        const { imageBase64, prompt } = req.body;
 
-        const response = await aiFileAnalysis.models.generateContent({
-            model: 'gemini-2.5-pro',
-            contents: [{
+        const messages = [
+            {
                 role: 'user',
-                parts: [
+                content: [
                     {
-                        inlineData: {
-                            data: imageData,
-                            mimeType: mimeType || 'image/jpeg'
+                        type: 'image_url',
+                        image_url: {
+                            url: `data:image/jpeg;base64,${imageBase64}`
                         }
                     },
-                    { text: prompt || 'Descreva esta imagem em detalhes.' }
+                    {
+                        type: 'text',
+                        text: prompt
+                    }
                 ]
-            }]
+            }
+        ];
+
+        const response = await retryWithBackoff(async () => {
+            return await aiFileAnalysis.generateContent('glm-4v', messages, {
+                webSearch: false
+            });
         });
 
-        const text = response.candidates?.[0]?.content?.parts?.[0]?.text || '';
+        const text = response.choices?.[0]?.message?.content || '';
         res.json({ text });
     } catch (error) {
-        console.error('Error analyzing image:', error);
+        console.error('Erro ao analisar imagem:', error);
         res.status(500).json({ error: 'Erro ao analisar imagem' });
     }
 });
 
-// Generate title for document
+// Generate title for documents
 app.post('/api/generate-title', async (req, res) => {
     try {
         if (!aiEditor) {
@@ -173,546 +265,124 @@ app.post('/api/generate-title', async (req, res) => {
         }
 
         const { content } = req.body;
+        const prompt = `Gere um título curto e relevante (máximo 10 palavras) para o seguinte texto:\n\n${content}`;
+
+        const messages = [
+            { role: 'user', content: prompt }
+        ];
 
         const response = await retryWithBackoff(async () => {
-            return await aiEditor.models.generateContent({
-                model: 'gemini-2.5-flash',
-                contents: [{
-                    role: 'user',
-                    parts: [{
-                        text: `Com base no seguinte texto, sugira um título curto (máximo 50 caracteres) e descritivo. Responda APENAS com o título, sem explicações:\n\n${content.substring(0, 500)}`
-                    }]
-                }],
-                config: {
-                    thinkingConfig: { thinkingBudget: 0 }
-                }
+            return await aiEditor.generateContent('glm-4-plus', messages, {
+                maxTokens: 100,
+                temperature: 0.5,
+                webSearch: false
             });
         });
 
-        const title = response.candidates?.[0]?.content?.parts?.[0]?.text?.trim() || '';
-        res.json({ title });
+        const text = response.choices?.[0]?.message?.content || '';
+        res.json({ title: text.trim() });
     } catch (error) {
-        console.error('Error generating title:', error);
-        if (error.status === 429) {
-            res.status(429).json({ error: 'Limite de requisições atingido. Aguarde alguns segundos e tente novamente.' });
-        } else {
-            res.status(500).json({ error: 'Erro ao gerar título' });
-        }
+        console.error('Erro ao gerar título:', error);
+        res.status(500).json({ error: 'Erro ao gerar título' });
     }
 });
 
-// Chat endpoint with file support, thinking mode and search grounding
+// Chat with BigModel with web search and thinking
 app.post('/api/chat', async (req, res) => {
     try {
-        const { message, history, files, useThinking = false, useSearch = false, temperature = 0.9 } = req.body;
-
         if (!aiChat) {
             return res.status(500).json({ error: 'Chat API key não configurada' });
         }
 
-        const model = aiChat.models;
+        const { messages, systemInstruction } = req.body;
 
-        // Build contents array
-        const contents = [];
-
-        // Add history (filter out empty parts)
-        if (history && Array.isArray(history)) {
-            for (const item of history) {
-                if (item.parts && Array.isArray(item.parts)) {
-                    const validParts = item.parts.filter(part => {
-                        // Keep text parts that are not empty
-                        if (part.text && part.text.trim()) return true;
-                        // Keep inlineData parts that have data
-                        if (part.inlineData && part.inlineData.data) return true;
-                        return false;
-                    });
-
-                    if (validParts.length > 0) {
-                        contents.push({
-                            role: item.role,
-                            parts: validParts
-                        });
-                    }
-                }
-            }
-        }
-
-        // Build current message parts
-        const currentParts = [];
-
-        // Add files first
-        if (files && Array.isArray(files)) {
-            for (const file of files) {
-                if (file.data && file.mimeType) {
-                    // Remove data URL prefix if present
-                    const base64Data = file.data.includes(',') 
-                        ? file.data.split(',')[1] 
-                        : file.data;
-
-                    // Only add if we have actual data
-                    if (base64Data && base64Data.trim()) {
-                        currentParts.push({
-                            inlineData: {
-                                mimeType: file.mimeType,
-                                data: base64Data
-                            }
-                        });
-                    }
-                }
-            }
-        }
-
-        // Add text message
-        if (message && message.trim()) {
-            currentParts.push({ text: message });
-        }
-
-        // Add current message to contents only if we have parts
-        if (currentParts.length > 0) {
-            contents.push({
-                role: 'user',
-                parts: currentParts
+        const response = await retryWithBackoff(async () => {
+            return await aiChat.generateContent('glm-4-reasoning', messages, {
+                systemInstruction: systemInstruction || 'Você é um assistente inteligente e prestativo.',
+                thinking: true,
+                webSearch: true
             });
-        }
-
-        // Make sure we have at least one content item
-        if (contents.length === 0) {
-            return res.status(400).json({ error: 'Mensagem vazia' });
-        }
-
-        // Advanced configuration
-        const config = {
-            temperature,
-            topP: 0.95,
-            topK: 40
-        };
-
-        // Configure thinking mode
-        if (!useThinking) {
-            config.thinkingConfig = { thinkingBudget: 0 };
-        }
-
-        // Configure Google Search grounding
-        if (useSearch) {
-            config.tools = [{
-                googleSearch: {}
-            }];
-        }
-
-        const result = await model.generateContent({ 
-            model: 'gemini-2.5-flash',
-            contents,
-            config
         });
 
-        const candidate = result.candidates?.[0];
-        const text = candidate?.content?.parts?.[0]?.text || 'Sem resposta';
-        
-        // Extract thinking if present
-        let thinking = '';
-        if (candidate?.content?.parts && candidate.content.parts.length > 0) {
-            const thinkingPart = candidate.content.parts.find(part => part.thought);
-            if (thinkingPart) {
-                thinking = thinkingPart.thought;
-            }
-        }
-        
-        res.json({ response: text, thinking });
+        const text = response.choices?.[0]?.message?.content || '';
+        res.json({ text });
     } catch (error) {
-        console.error('Error in chat:', error);
+        console.error('Erro ao processar chat:', error);
         res.status(500).json({ error: 'Erro ao processar solicitação: ' + error.message });
     }
 });
 
-// Transcription endpoints
-
-// Process live transcription with NLP - Enhanced with thinking mode and structured outputs
-app.post('/api/transcription/process', async (req, res) => {
+// Transcription with AI enhancement
+app.post('/api/transcription-enhance', async (req, res) => {
     try {
         if (!aiTranscription) {
             return res.status(500).json({ error: 'Transcription API key não configurada' });
         }
 
-        const { text, language, action, useThinking = false, useSearch = false, targetLang = null } = req.body;
+        const { transcriptionText, language, action } = req.body;
 
-        // Validação
-        if (!text || text.trim().length === 0) {
-            return res.status(400).json({ error: 'Texto vazio' });
-        }
-
-        if (!action) {
-            return res.status(400).json({ error: 'Ação não especificada' });
-        }
-
-        // Mapear idiomas
-        const langMap = {
-            'pt-BR': 'português brasileiro',
-            'en-US': 'inglês americano',
-            'es-ES': 'espanhol',
-            'fr-FR': 'francês',
-            'de-DE': 'alemão',
-            'it-IT': 'italiano',
-            'ja-JP': 'japonês',
-            'zh-CN': 'chinês simplificado'
-        };
-
-        const currentLang = langMap[language] || 'português';
         let prompt = '';
-        const systemInstruction = `Você é um assistente especializado em processamento de linguagem natural e análise de transcrições. 
-        Responda sempre em ${currentLang}, sendo preciso e objetivo.`;
-
-        const config = {
-            systemInstruction,
-            temperature: 0.3,
-            topP: 0.95,
-            topK: 40
-        };
-
-        // Disable thinking for faster responses by default
-        if (!useThinking) {
-            config.thinkingConfig = { thinkingBudget: 0 };
-        }
-
-        // Apply search grounding if enabled
-        if (useSearch && useSearch === true) {
-            config.tools = [{ googleSearch: {} }];
-        }
-
         switch (action) {
-            case 'improve':
-                prompt = `Melhore o seguinte texto corrigindo erros gramaticais, ortográficos e de pontuação. Torne-o mais claro e fluido, mantendo o significado original:\n\n${text}`;
-                break;
-            
             case 'summarize':
-                prompt = `Crie um resumo detalhado e bem estruturado do seguinte texto. Organize em tópicos principais se houver vários assuntos:\n\n${text}`;
+                prompt = `Resuma o seguinte texto em tópicos principais:\n\n${transcriptionText}`;
                 break;
-            
-            case 'keywords':
-                prompt = `Extraia as palavras-chave e conceitos mais importantes do texto. Liste em formato de bullet points, do mais relevante ao menos relevante:\n\n${text}`;
-                break;
-            
-            case 'questions':
-                prompt = `Gere 5 perguntas relevantes e importantes baseadas no conteúdo do texto. As perguntas devem testar a compreensão dos pontos principais:\n\n${text}`;
-                break;
-            
             case 'translate':
-                if (!targetLang) {
-                    return res.status(400).json({ error: 'Idioma de destino não especificado' });
-                }
-                const targetLanguage = langMap[targetLang] || 'inglês';
-                prompt = `Traduza o seguinte texto para ${targetLanguage} de forma natural e fluente:\n\n${text}`;
-                config.temperature = 0.2; // Mais determinístico para traduções
+                prompt = `Traduza o seguinte texto para ${language}:\n\n${transcriptionText}`;
                 break;
-            
-            case 'topics':
-                prompt = `Identifique e liste os principais tópicos e temas discutidos no texto. Organize em categorias se aplicável:\n\n${text}`;
+            case 'keywords':
+                prompt = `Extraia as palavras-chave principais do seguinte texto:\n\n${transcriptionText}`;
                 break;
-            
             case 'sentiment':
-                prompt = `Analise o sentimento geral do texto (positivo, neutro ou negativo). Explique sua análise e cite trechos específicos que justificam sua conclusão:\n\n${text}`;
+                prompt = `Analise o sentimento (positivo/negativo/neutro) do seguinte texto:\n\n${transcriptionText}`;
                 break;
-            
-            case 'entities':
-                prompt = `Identifique e liste de forma organizada:\n- Pessoas mencionadas\n- Lugares\n- Organizações/Empresas\n- Datas e eventos importantes\n\nTexto:\n${text}`;
-                break;
-            
-            case 'action-items':
-                prompt = `Extraia todos os itens de ação, tarefas, compromissos e decisões mencionados no texto. Liste em formato de checklist:\n\n${text}`;
-                break;
-            
-            case 'minutes':
-                prompt = `Crie uma ata de reunião profissional e bem formatada com as seguintes seções:\n1. Participantes (se mencionados)\n2. Tópicos Discutidos\n3. Decisões Tomadas\n4. Itens de Ação\n5. Próximos Passos\n\nBasear na transcrição:\n${text}`;
-                break;
-            
             default:
-                return res.status(400).json({ error: 'Ação não reconhecida: ' + action });
+                prompt = `Melhore e organize o seguinte texto:\n\n${transcriptionText}`;
         }
+
+        const messages = [
+            { role: 'user', content: prompt }
+        ];
 
         const response = await retryWithBackoff(async () => {
-            return await aiTranscription.models.generateContent({
-                model: 'gemini-2.5-flash',
-                contents: [{ role: 'user', parts: [{ text: prompt }] }],
-                config
+            return await aiTranscription.generateContent('glm-4-plus', messages, {
+                webSearch: false
             });
         });
 
-        // Melhor tratamento de erros
-        if (!response || !response.candidates || response.candidates.length === 0) {
-            return res.status(500).json({ error: 'Nenhuma resposta gerada pela IA' });
-        }
-
-        const candidate = response.candidates[0];
-        const result = candidate?.content?.parts?.[0]?.text || '';
-        
-        if (!result || result.trim().length === 0) {
-            return res.status(500).json({ error: 'Resposta vazia da IA' });
-        }
-
-        // Extract thinking if present
-        let thinking = '';
-        if (candidate?.content?.parts && candidate.content.parts.length > 0) {
-            const thinkingPart = candidate.content.parts.find(part => part.thought);
-            if (thinkingPart) {
-                thinking = thinkingPart.thought;
-            }
-        }
-
-        res.json({ result, thinking });
+        const text = response.choices?.[0]?.message?.content || '';
+        res.json({ result: text });
     } catch (error) {
-        console.error('Error processing transcription:', error);
-        if (error.status === 429) {
-            res.status(429).json({ error: 'Limite de requisições atingido. Aguarde 30 segundos e tente novamente.' });
-        } else {
-            res.status(500).json({ error: 'Erro ao processar transcrição: ' + error.message });
-        }
+        console.error('Erro ao processar transcrição:', error);
+        res.status(500).json({ error: 'Erro ao processar transcrição: ' + error.message });
     }
 });
 
-// Chat with transcription - Enhanced with thinking and search
-app.post('/api/transcription/chat', async (req, res) => {
-    try {
-        if (!aiTranscription) {
-            return res.status(500).json({ error: 'Transcription API key não configurada' });
-        }
-
-        const { message, transcriptContext, history, useThinking = false, useSearch = false } = req.body;
-
-        const contents = [];
-
-        // Add history
-        if (history && Array.isArray(history)) {
-            history.forEach(msg => {
-                contents.push({
-                    role: msg.role === 'user' ? 'user' : 'model',
-                    parts: [{ text: msg.content }]
-                });
-            });
-        }
-
-        // Add current message with context
-        const contextualPrompt = transcriptContext 
-            ? `Contexto da transcrição:\n${transcriptContext}\n\nPergunta do usuário: ${message}`
-            : message;
-
-        contents.push({
-            role: 'user',
-            parts: [{ text: contextualPrompt }]
-        });
-
-        const config = {
-            temperature: 0.7,
-            topP: 0.95
-        };
-
-        // Configure thinking mode
-        if (!useThinking) {
-            config.thinkingConfig = { thinkingBudget: 0 };
-        }
-
-        // Configure Google Search grounding
-        if (useSearch) {
-            config.tools = [{ googleSearch: {} }];
-        }
-
-        const response = await aiTranscription.models.generateContent({
-            model: 'gemini-2.5-flash',
-            contents,
-            config
-        });
-
-        const candidate = response.candidates?.[0];
-        const result = candidate?.content?.parts?.[0]?.text || '';
-        
-        // Extract thinking if present
-        let thinking = '';
-        if (candidate?.content?.parts && candidate.content.parts.length > 0) {
-            const thinkingPart = candidate.content.parts.find(part => part.thought);
-            if (thinkingPart) {
-                thinking = thinkingPart.thought;
-            }
-        }
-        
-        res.json({ response: result, thinking });
-    } catch (error) {
-        console.error('Error in transcription chat:', error);
-        res.status(500).json({ error: 'Erro no chat de transcrição' });
-    }
-});
-
-// Live translation
-app.post('/api/transcription/translate-live', async (req, res) => {
-    try {
-        if (!aiTranscription) {
-            return res.status(500).json({ error: 'Transcription API key não configurada' });
-        }
-
-        const { text, targetLang } = req.body;
-        
-        if (!text || text.trim().length === 0) {
-            return res.json({ translation: '' });
-        }
-        
-        const langMap = {
-            'pt-BR': 'português brasileiro',
-            'en-US': 'inglês americano',
-            'es-ES': 'espanhol',
-            'fr-FR': 'francês',
-            'de-DE': 'alemão',
-            'it-IT': 'italiano',
-            'ja-JP': 'japonês',
-            'zh-CN': 'chinês simplificado',
-            'ru-RU': 'russo'
-        };
-
-        const targetLanguage = langMap[targetLang] || 'inglês americano';
-        const prompt = `Traduza o seguinte texto para ${targetLanguage}. Responda APENAS com a tradução, sem explicações adicionais:\n\n${text}`;
-
-        const response = await retryWithBackoff(async () => {
-            return await aiTranscription.models.generateContent({
-                model: 'gemini-2.5-flash',
-                contents: [{ role: 'user', parts: [{ text: prompt }] }],
-                config: { 
-                    temperature: 0.2,
-                    thinkingConfig: { thinkingBudget: 0 }
-                }
-            });
-        });
-
-        const translation = response.candidates?.[0]?.content?.parts?.[0]?.text?.trim() || text;
-        res.json({ translation });
-    } catch (error) {
-        console.error('Error translating:', error);
-        // Em caso de erro, retornar o texto original
-        res.json({ translation: req.body.text });
-    }
-});
-
-// Detect questions using NLP
-app.post('/api/transcription/detect-questions', async (req, res) => {
-    try {
-        if (!aiTranscription) {
-            return res.status(500).json({ error: 'Transcription API key não configurada' });
-        }
-
-        const { text } = req.body;
-        const prompt = `Analise o seguinte texto e identifique todas as perguntas diretas ou indiretas. Retorne apenas as perguntas, uma por linha:\n\n${text}`;
-
-        const response = await aiTranscription.models.generateContent({
-            model: 'gemini-2.5-flash',
-            contents: [{ role: 'user', parts: [{ text: prompt }] }],
-            config: { temperature: 0.3 }
-        });
-
-        const result = response.candidates?.[0]?.content?.parts?.[0]?.text || '';
-        const questions = result.split('\n').filter(q => q.trim().length > 0);
-        
-        res.json({ questions });
-    } catch (error) {
-        console.error('Error detecting questions:', error);
-        res.json({ questions: [] });
-    }
-});
-
-// Analyze word with context
-app.post('/api/transcription/analyze-word', async (req, res) => {
-    try {
-        if (!aiTranscription) {
-            return res.status(500).json({ error: 'Transcription API key não configurada' });
-        }
-
-        const { word, context } = req.body;
-        const prompt = `Contexto: ${context}\n\nAnalise a palavra ou frase "${word}" no contexto acima. Explique seu significado, uso e relevância de forma concisa.`;
-
-        const response = await aiTranscription.models.generateContent({
-            model: 'gemini-2.5-flash',
-            contents: [{ role: 'user', parts: [{ text: prompt }] }],
-            config: { temperature: 0.5 }
-        });
-
-        const analysis = response.candidates?.[0]?.content?.parts?.[0]?.text || '';
-        res.json({ analysis });
-    } catch (error) {
-        console.error('Error analyzing word:', error);
-        res.json({ analysis: 'Erro ao analisar a palavra.' });
-    }
-});
-
-// Analyze file (PDF/Image) with transcript context
-app.post('/api/transcription/analyze-file', async (req, res) => {
-    try {
-        if (!aiFileAnalysis) {
-            return res.status(500).json({ error: 'File Analysis API key não configurada' });
-        }
-
-        // Handle multipart/form-data would require multer or similar
-        // For now, return a placeholder
-        res.json({ analysis: 'Funcionalidade de análise de arquivo em desenvolvimento.' });
-    } catch (error) {
-        console.error('Error analyzing file:', error);
-        res.json({ analysis: 'Erro ao analisar arquivo.' });
-    }
-});
-
-// Real-time transcription enhancement
-app.post('/api/transcription/enhance-realtime', async (req, res) => {
-    try {
-        if (!aiTranscription) {
-            return res.status(500).json({ error: 'Transcription API key não configurada' });
-        }
-
-        const { partialText, language } = req.body;
-
-        const prompt = `Corrija apenas erros óbvios de gramática neste texto parcial de transcrição, mantendo o máximo possível do texto original:\n\n${partialText}`;
-
-        const response = await aiTranscription.models.generateContent({
-            model: 'gemini-2.5-flash',
-            contents: [{ role: 'user', parts: [{ text: prompt }] }],
-            config: {
-                temperature: 0.1, // Baixa temperatura para correções mais conservadoras
-                maxOutputTokens: 1024
-            }
-        });
-
-        const enhanced = response.candidates?.[0]?.content?.parts?.[0]?.text || partialText;
-        res.json({ enhanced });
-    } catch (error) {
-        console.error('Error enhancing realtime transcription:', error);
-        res.json({ enhanced: req.body.partialText }); // Retorna o texto original em caso de erro
-    }
-});
-
-// MongoDB API Routes
-
-// Documents endpoints
+// Document storage endpoints
 app.post('/api/documents/save', async (req, res) => {
     try {
         if (!storageConnected) {
             return res.status(503).json({ 
-                error: 'B2 não disponível. Use o localStorage do navegador.',
+                error: 'B2 não disponível',
                 useLocalStorage: true 
             });
         }
 
-        const { id, title, content, lastModified } = req.body;
-        
-        if (!title || !content) {
-            return res.status(400).json({ error: 'Título e conteúdo são obrigatórios' });
-        }
-
+        const { title, content, date } = req.body;
         const docData = {
-            id: id && id !== 'new' ? id : Date.now().toString(),
+            id: Date.now().toString(),
             title,
             content,
-            lastModified: lastModified || new Date().toISOString()
+            date,
+            timestamp: Date.now()
         };
 
         const result = await b2Storage.save('documents', docData);
-        res.json({ id: docData.id, success: true });
+        res.json({ id: docData.id });
     } catch (error) {
         console.error('Erro ao salvar documento:', error);
-        res.status(500).json({ 
-            error: 'Erro ao salvar documento no B2',
-            details: error.message 
+        res.status(503).json({ 
+            error: 'Erro ao salvar documento',
+            useLocalStorage: true 
         });
     }
 });
@@ -727,7 +397,8 @@ app.get('/api/documents/all', async (req, res) => {
         }
 
         const documents = await b2Storage.getAll('documents');
-        res.json(documents);
+        const sorted = documents.sort((a, b) => b.timestamp - a.timestamp).slice(0, 100);
+        res.json(sorted);
     } catch (error) {
         console.error('Erro ao buscar documentos:', error);
         res.status(503).json({ 
@@ -746,13 +417,8 @@ app.get('/api/documents/:id', async (req, res) => {
             });
         }
 
-        const doc = await b2Storage.get('documents', req.params.id);
-
-        if (!doc) {
-            return res.status(404).json({ error: 'Documento não encontrado' });
-        }
-
-        res.json(doc);
+        const document = await b2Storage.get('documents', req.params.id);
+        res.json(document);
     } catch (error) {
         console.error('Erro ao buscar documento:', error);
         res.status(503).json({ 
@@ -896,14 +562,13 @@ app.post('/api/files/save', async (req, res) => {
             return res.status(503).json({ error: "B2 não disponível", useLocalStorage: true });
         }
 
-        const { name, size, type, uploadDate, data } = req.body;
+        const { fileName, fileSize, date } = req.body;
         const fileData = {
             id: Date.now().toString(),
-            name,
-            size,
-            type,
-            uploadDate,
-            data
+            fileName,
+            fileSize,
+            date,
+            timestamp: Date.now()
         };
 
         const result = await b2Storage.save('files', fileData);
@@ -921,7 +586,8 @@ app.get('/api/files/all', async (req, res) => {
         }
 
         const files = await b2Storage.getAll('files');
-        res.json(files);
+        const sorted = files.sort((a, b) => b.timestamp - a.timestamp);
+        res.json(sorted);
     } catch (error) {
         console.error('Erro ao buscar arquivos:', error);
         res.status(503).json({ error: 'Erro ao buscar arquivos', useLocalStorage: true });
@@ -942,38 +608,25 @@ app.delete('/api/files/:id', async (req, res) => {
     }
 });
 
-        // Main route
+// Static files
 app.get('/', (req, res) => {
     res.sendFile(path.join(__dirname, 'index.html'));
 });
 
-const PORT = process.env.PORT || 5000;
-
+// Initialize and start server
 async function startServer() {
     await connectToStorage();
     
+    const PORT = process.env.PORT || 5000;
     app.listen(PORT, '0.0.0.0', () => {
-        console.log(`✨ Servidor rodando na porta ${PORT}`);
+        console.log('✨ Servidor rodando na porta ' + PORT);
         console.log('📝 Writebox - Editor Inteligente');
+        console.log('🤖 API: BigModel GLM-4');
+        console.log('🔍 Web Search:', webSearchEnabled ? 'Ativado' : 'Desativado');
+        console.log('💭 Thinking/Reasoning:', thinkingEnabled ? 'Ativado' : 'Desativado');
         
-        const keysConfigured = {
-            editor: !!editorKey,
-            chat: !!chatKey,
-            transcription: !!transcriptionKey,
-            fileAnalysis: !!fileAnalysisKey
-        };
-        
-        const allConfigured = Object.values(keysConfigured).every(k => k);
-        
-        if (allConfigured) {
-            console.log('✓ Todas as chaves Gemini API configuradas');
-        } else {
-            console.log('⚠️  Algumas chaves Gemini API não configuradas:');
-            if (!keysConfigured.editor) console.log('  - Editor');
-            if (!keysConfigured.chat) console.log('  - Chat');
-            if (!keysConfigured.transcription) console.log('  - Transcrição');
-            if (!keysConfigured.fileAnalysis) console.log('  - Análise de Arquivos');
-            console.log('📝 Configure as chaves em config.json');
+        if (isKeyValid(editorKey) && isKeyValid(chatKey) && isKeyValid(transcriptionKey) && isKeyValid(fileAnalysisKey)) {
+            console.log('✅ Todas as chaves BigModel API configuradas');
         }
     });
 }

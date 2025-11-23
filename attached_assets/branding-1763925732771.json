@@ -1,0 +1,139 @@
+{
+  "colorScheme": "light",
+  "fonts": [
+    {
+      "family": "Arial",
+      "role": "body"
+    },
+    {
+      "family": "Helvetica Neue",
+      "role": "body"
+    },
+    {
+      "family": "PingFang SC",
+      "role": "body"
+    },
+    {
+      "family": "PingFang HK",
+      "role": "body"
+    },
+    {
+      "family": "Microsoft Yahei",
+      "role": "body"
+    }
+  ],
+  "colors": {
+    "primary": "#134CFF",
+    "accent": "#134CFF",
+    "background": "#F0F2F6",
+    "textPrimary": "#134CFF",
+    "link": "#134CFF"
+  },
+  "typography": {
+    "fontFamilies": {
+      "primary": "Arial",
+      "heading": "Arial"
+    },
+    "fontStacks": {
+      "heading": [
+        "-apple-system",
+        "BlinkMacSystemFont",
+        "Segoe UI",
+        "Roboto",
+        "Oxygen",
+        "Ubuntu",
+        "Cantarell",
+        "Fira Sans",
+        "Droid Sans",
+        "Helvetica Neue",
+        "sans-serif"
+      ],
+      "body": [
+        "PingFang SC",
+        "PingFang HK",
+        "Helvetica Neue",
+        "Helvetica",
+        "Microsoft Yahei",
+        "微软雅⿊",
+        "Arial",
+        "sans-serif"
+      ],
+      "paragraph": [
+        "PingFang SC",
+        "PingFang HK",
+        "Helvetica Neue",
+        "Helvetica",
+        "Microsoft Yahei",
+        "微软雅⿊",
+        "Arial",
+        "sans-serif"
+      ]
+    },
+    "fontSizes": {
+      "h1": "32px",
+      "h2": "24px",
+      "body": "20px"
+    }
+  },
+  "spacing": {
+    "baseUnit": 4,
+    "borderRadius": "6px"
+  },
+  "components": {
+    "input": {
+      "borderColor": "#CCCCCC",
+      "borderRadius": "6px"
+    },
+    "buttonPrimary": {
+      "background": "#134CFF",
+      "textColor": "#FFFFFF",
+      "borderColor": "#134CFF",
+      "borderRadius": "8px",
+      "shadow": "none"
+    },
+    "buttonSecondary": {
+      "background": "#FFFFFF",
+      "textColor": "#606266",
+      "borderRadius": "0px",
+      "shadow": "none"
+    }
+  },
+  "images": {
+    "logo": "File saved at: attached_assets/logo.png",
+    "favicon": "https://open.bigmodel.cn/img/icons/favicon-32x32.png",
+    "ogImage": null
+  },
+  "__framework_hints": [],
+  "__llm_logo_reasoning": {
+    "selectedIndex": 1,
+    "reasoning": "Logo #1 features the brand name '大模型' which translates to 'Large Model', aligning with the brand identity of 'ZHIPU AI OPEN PLATFORM'. It is visible in the header and links to the homepage, making it the most suitable choice.",
+    "confidence": 0.9
+  },
+  "__llm_button_reasoning": {
+    "primary": {
+      "index": 1,
+      "text": "Download",
+      "reasoning": "Button #1 has a vibrant blue background (#134CFF) which is the brand color and features action-oriented text 'Download', making it the primary CTA."
+    },
+    "secondary": {
+      "index": 2,
+      "text": "Copy link Download",
+      "reasoning": "Button #2 has a white background (#FFFFFF) and is less prominent compared to the primary button, making it a suitable secondary option."
+    },
+    "confidence": 0.95
+  },
+  "personality": {
+    "tone": "modern",
+    "energy": "medium",
+    "targetAudience": "tech-savvy users and developers interested in AI solutions."
+  },
+  "designSystem": {
+    "framework": "unknown",
+    "componentLibrary": null
+  },
+  "confidence": {
+    "buttons": 0.95,
+    "colors": 0.9,
+    "overall": 0.925
+  }
+}

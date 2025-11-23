@@ -1,9 +1,11 @@
 {
-  "gemini": {
-    "editor": "AIzaSyBfhIPotW8baGtZ_HFPBJ66Gco70Oe-k1I",
-    "chat": "AIzaSyBFFUjq8kNS0hIIQITRHQxmmW0G9B844zM",
-    "transcription": "AIzaSyA2pBrDRvwJxChsQUIsjpmmRSI-09ME9sY",
-    "fileAnalysis": "AIzaSyBFFUjq8kNS0hIIQITRHQxmmW0G9B844zM"
+  "bigmodel": {
+    "editor": "COLE_SUA_CHAVE_AQUI",
+    "chat": "COLE_SUA_CHAVE_AQUI",
+    "transcription": "COLE_SUA_CHAVE_AQUI",
+    "fileAnalysis": "COLE_SUA_CHAVE_AQUI",
+    "webSearch": true,
+    "thinkingEnabled": true
   },
   "b2": {
     "endpoint": "https://s3.us-east-005.backblazeb2.com",
