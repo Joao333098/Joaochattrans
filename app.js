@@ -568,6 +568,28 @@ class ChatManager {
 
         try {
             this.sendBtn.disabled = true;
+            
+            // Buscar documentos para contexto se toggle estiver ativado
+            let documentsContext = '';
+            const useDocuments = document.getElementById('chat-docs-toggle')?.checked !== false;
+            
+            if (useDocuments) {
+                try {
+                    const docs = await this.storage.getAll('documents');
+                    if (docs && docs.length > 0) {
+                        const recentDocs = docs.slice(-5); // Últimos 5 documentos
+                        documentsContext = '\n\nDocumentos disponíveis para consulta:\n' + 
+                            recentDocs.map(d => `- "${d.title}": ${d.content.replace(/<[^>]*>/g, '').substring(0, 150)}...`).join('\n');
+                    }
+                } catch (error) {
+                    console.log('Não foi possível carregar documentos para contexto');
+                }
+            }
+            
+            const systemInstruction = 'Você é um assistente inteligente e prestativo. ' +
+                (useDocuments ? 'Você tem acesso aos documentos do usuário e pode consultá-los quando perguntado. ' : '') +
+                documentsContext;
+            
             const response = await fetch('/api/chat', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
@@ -576,7 +598,7 @@ class ChatManager {
                         role: m.role === 'user' ? 'user' : 'assistant',
                         content: m.content
                     })),
-                    systemInstruction: 'Você é um assistente inteligente e prestativo.'
+                    systemInstruction
                 })
             });
 
