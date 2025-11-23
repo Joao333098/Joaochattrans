@@ -108,13 +108,12 @@ class BigModelClient {
         // Ensure messages is an array with valid content
         let messageArray = [];
         
-        if (Array.isArray(messages)) {
-            messageArray = messages.filter(msg => msg && msg.role && msg.content);
+        if (Array.isArray(messages) && messages.length > 0) {
+            messageArray = messages.filter(msg => msg && typeof msg === 'object' && msg.role && msg.content);
         }
 
         // If no valid messages, create a default one
         if (messageArray.length === 0) {
-            console.warn('No valid messages provided, using default');
             messageArray = [{ role: 'user', content: 'Olá' }];
         }
 
@@ -135,25 +134,7 @@ class BigModelClient {
             stream: false
         };
 
-        // Add thinking for reasoning models
-        if (thinkingEnabled && options.thinking !== false) {
-            requestBody.thinking = {
-                type: 'enabled',
-                budget_tokens: 10000
-            };
-        }
-
-        // Add web search tool if enabled (only if explicitly requested)
-        if (webSearchEnabled && options.webSearch !== false) {
-            requestBody.tools = [
-                {
-                    type: 'web_search',
-                    search_engine: 'search_std'
-                }
-            ];
-        }
-
-        console.log('BigModel Request:', JSON.stringify(requestBody, null, 2));
+        console.log('BigModel Request Body:', JSON.stringify(requestBody, null, 2));
 
         const response = await this.request('/chat/completions', {
             method: 'POST',
@@ -162,11 +143,8 @@ class BigModelClient {
 
         // Extract text from response
         let text = '';
-        if (response.choices && response.choices[0]) {
-            const choice = response.choices[0];
-            if (choice.message && choice.message.content) {
-                text = choice.message.content;
-            }
+        if (response.choices && response.choices[0] && response.choices[0].message) {
+            text = response.choices[0].message.content || '';
         }
 
         return { text, fullResponse: response };
@@ -216,9 +194,7 @@ app.post('/api/generate', async (req, res) => {
         const response = await retryWithBackoff(async () => {
             return await aiEditor.generateContent('glm-4-flash', messages, {
                 systemInstruction,
-                temperature,
-                thinking: useThinking,
-                webSearch: false
+                temperature
             });
         });
 
@@ -246,9 +222,7 @@ app.post('/api/analyze-image', async (req, res) => {
         ];
 
         const response = await retryWithBackoff(async () => {
-            return await aiFileAnalysis.generateContent('glm-4.1v-thinking-flash', messages, {
-                webSearch: false
-            });
+            return await aiFileAnalysis.generateContent('glm-4.1v-thinking-flash', messages, {});
         });
 
         res.json({ text: response.text });
@@ -275,8 +249,7 @@ app.post('/api/generate-title', async (req, res) => {
         const response = await retryWithBackoff(async () => {
             return await aiEditor.generateContent('glm-4-flash', messages, {
                 maxTokens: 100,
-                temperature: 0.5,
-                webSearch: false
+                temperature: 0.5
             });
         });
 
@@ -306,9 +279,7 @@ app.post('/api/chat', async (req, res) => {
 
         const response = await retryWithBackoff(async () => {
             return await aiChat.generateContent('glm-4-flash', messages, {
-                systemInstruction: systemInstruction || 'Você é um assistente inteligente e prestativo.',
-                thinking: true,
-                webSearch: false
+                systemInstruction: systemInstruction || 'Você é um assistente inteligente e prestativo.'
             });
         });
 
@@ -351,9 +322,7 @@ app.post('/api/transcription-enhance', async (req, res) => {
         ];
 
         const response = await retryWithBackoff(async () => {
-            return await aiTranscription.generateContent('glm-4-flash', messages, {
-                webSearch: false
-            });
+            return await aiTranscription.generateContent('glm-4-flash', messages, {});
         });
 
         res.json({ result: response.text });
