@@ -116,3 +116,14 @@ Preferred communication style: Simple, everyday language.
 - API keys movidas para servidor (variáveis de ambiente)
 - Removido config.json com chaves expostas
 - Implementado padrão de proxy seguro para todas as chamadas de IA
+
+### Backblaze B2 Storage Integration (Nov 23, 2024)
+- Adicionada configuração do B2 no config.json (mantendo configurações Gemini AI)
+- b2Storage.js agora lê credenciais de múltiplas fontes com precedência correta:
+  1. Variáveis de ambiente (prioridade máxima)
+  2. config.json (segunda prioridade)
+  3. Valores padrão (região/endpoint)
+- Removidas credenciais hardcoded para maior segurança
+- Tratamento de placeholders no config.json (valores "COLE_AQUI" são ignorados)
+- Mensagens de erro atualizadas para orientar configuração correta
+- Sistema de fallback: B2 (se configurado) → IndexedDB (local)
