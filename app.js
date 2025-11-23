@@ -339,20 +339,32 @@ class ChatManager {
         this.loadHistory();
     }
 
-    newChat() {
+    async newChat() {
         if (this.messages.length > 0) {
-            this.saveChatToHistory();
+            await this.saveChatToHistory();
         }
         this.clearChat();
     }
 
     async saveChatToHistory() {
-        const chatHistory = JSON.parse(localStorage.getItem('shared-chat-history') || '[]');
-        chatHistory.unshift({
-            type: 'chat',
+        const chatData = {
             messages: this.messages,
             timestamp: Date.now(),
             date: new Date().toLocaleString()
+        };
+        
+        // Salvar no B2/Backend
+        try {
+            await this.storage.save('chatHistory', chatData);
+        } catch (error) {
+            console.error('Erro ao salvar chat no B2:', error);
+        }
+        
+        // Manter localStorage como fallback
+        const chatHistory = JSON.parse(localStorage.getItem('shared-chat-history') || '[]');
+        chatHistory.unshift({
+            type: 'chat',
+            ...chatData
         });
         
         if (chatHistory.length > 50) chatHistory.splice(50);
@@ -455,6 +467,8 @@ class ChatManager {
                 this.addMessage('ai', 'Erro: ' + data.error);
             } else {
                 this.addMessage('ai', data.text);
+                // Salvar conversa no B2 após resposta da IA
+                await this.saveChatToHistory();
             }
         } catch (error) {
             console.error('Erro no chat:', error);
