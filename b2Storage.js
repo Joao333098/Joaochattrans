@@ -94,6 +94,25 @@ class B2Storage {
   }
 
   /**
+   * Baixa arquivo do B2 como stream
+   */
+  async getFile(collection, id) {
+    try {
+      const command = new GetObjectCommand({
+        Bucket: BUCKET_NAME,
+        Key: `${collection}/${id}.json`
+      });
+      
+      const response = await s3.send(command);
+      const bodyString = await response.Body.transformToString();
+      return JSON.parse(bodyString);
+    } catch (err) {
+      console.error("Erro ao baixar do B2:", err);
+      return null;
+    }
+  }
+
+  /**
    * Busca um item específico
    */
   async get(collection, id) {

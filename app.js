@@ -192,20 +192,26 @@ class EditorManager {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
-                    prompt: `Organize, corrija erros gramaticais e ortográficos, e melhore a estrutura deste texto. Mantenha o significado original:\n\n${content}`,
-                    systemInstruction: 'Você é um assistente de escrita profissional.'
+                    prompt: `Organize, corrija erros gramaticais e ortográficos, e melhore a estrutura deste texto. Mantenha o significado original e o tom:\n\n${content}`,
+                    systemInstruction: 'Você é um editor profissional especializado em português. Organize, corrija e melhore APENAS o conteúdo do texto. Mantenha o tom e estilo do autor. Responda APENAS com o texto revisado, sem explicações adicionais.'
                 })
             });
 
+            if (!response.ok) {
+                throw new Error(`Erro HTTP: ${response.status}`);
+            }
+
             const data = await response.json();
-            if (data.text) {
+            if (data.text && data.text.trim()) {
                 this.editor.innerHTML = data.text.replace(/\n/g, '<br>');
                 this.save(true);
-                this.showSaveStatus('Texto organizado!', true);
+                this.showSaveStatus('Texto organizado com sucesso!', true);
+            } else {
+                this.showSaveStatus('Não foi possível organizar o texto agora', false);
             }
         } catch (error) {
-            console.error('Erro:', error);
-            this.showSaveStatus('Erro ao organizar', false);
+            console.error('Erro ao organizar texto:', error.message);
+            this.showSaveStatus('Não foi possível organizar agora. Tente novamente.', false);
         }
     }
 
