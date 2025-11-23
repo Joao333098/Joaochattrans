@@ -1,0 +1,106 @@
+Vamos direto ao ponto, sem firula técnica inútil.
+
+Você não edita o JSON “lá dentro” do Backblaze B2.
+No B2 (usando a API S3), você sempre faz o mesmo ritual:
+	1.	Baixa o arquivo JSON.
+	2.	Carrega no seu código e modifica.
+	3.	Envia de volta para o mesmo caminho, sobrescrevendo o antigo.
+
+B2 não tem editor interno. O “editar” sempre significa rebaixar → mexer → reenviar.
+
+A boa notícia: isso é simples. Vou te mostrar o fluxo mais claro possível.
+
+⸻
+
+Como editar um JSON que já está no Backblaze B2 (JavaScript v3)
+
+Imagine que no B2 existe um arquivo:
+
+meu-bucket/data/config.json
+
+Conteúdo atual (hipotético):
+
+{
+  "name": "sistema",
+  "counter": 2
+}
+
+E você quer adicionar mais coisas — por exemplo um campo "versao" e mais dados.
+
+Aqui vai o código exato para isso.
+
+1. Baixar, editar e reenviar
+
+import { S3Client, GetObjectCommand, PutObjectCommand } from "@aws-sdk/client-s3";
+
+// CONFIGURE ISSO:
+const client = new S3Client({
+  region: "us-east-005",
+  endpoint: "https://s3.us-east-005.backblazeb2.com",
+  forcePathStyle: true,
+  credentials: {
+    accessKeyId: process.env.B2_KEY_ID,
+    secretAccessKey: process.env.B2_APP_KEY
+  }
+});
+
+async function streamToString(stream) {
+  const chunks = [];
+  for await (const chunk of stream) chunks.push(chunk);
+  return Buffer.concat(chunks).toString("utf8");
+}
+
+async function editarJson() {
+  const bucket = "meu-bucket";
+  const key = "data/config.json";
+
+  // 1) Baixar o JSON
+  const getResp = await client.send(
+    new GetObjectCommand({ Bucket: bucket, Key: key })
+  );
+  const conteudo = await streamToString(getResp.Body);
+  const json = JSON.parse(conteudo);
+
+  console.log("JSON atual:", json);
+
+  // 2) Editar / adicionar coisas
+  json.versao = "1.0.3";
+  json.novosDados = { ativo: true, hora: new Date().toISOString() };
+
+  // 3) Reenviar e sobrescrever
+  const putResp = await client.send(
+    new PutObjectCommand({
+      Bucket: bucket,
+      Key: key,
+      Body: JSON.stringify(json, null, 2),
+      ContentType: "application/json"
+    })
+  );
+
+  console.log("Atualizado! ETag:", putResp.ETag);
+}
+
+editarJson();
+
+
+⸻
+
+Por que isso funciona
+
+B2 via S3 é como qualquer armazenamento S3:
+o arquivo é imutável. Para mudar, você envia um arquivo novo no mesmo caminho.
+
+A operação “editar” é literalmente:
+	•	puxar → modificar → enviar novamente.
+
+Essa é a mecânica real da coisa.
+
+⸻
+
+Quer me mandar o JSON que está no B2?
+
+Se você me mandar o conteúdo atual do JSON (ou um pedaço dele), eu escrevo para você:
+	•	o código exato que adiciona o que você quer,
+	•	ou já monto a versão nova do JSON, para você só fazer upload de volta.
+
+Você decide o caminho.

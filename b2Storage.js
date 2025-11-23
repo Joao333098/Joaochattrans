@@ -77,6 +77,48 @@ class B2Storage {
     }
   }
 
+  async get(collection, id) {
+    try {
+      const fileName = `${collection}/${id}.json`;
+      const command = new GetObjectCommand({
+        Bucket: BUCKET_NAME,
+        Key: fileName
+      });
+
+      const data = await s3.send(command);
+      const bodyString = await data.Body.transformToString();
+      return JSON.parse(bodyString);
+    } catch (err) {
+      console.error(`Erro ao obter ${collection}/${id}:`, err.message);
+      return null;
+    }
+  }
+
+  async update(collection, id, data) {
+    try {
+      // Manter o ID original
+      data.id = id;
+      data.updatedAt = new Date().toISOString();
+      
+      const fileName = `${collection}/${id}.json`;
+      const fileContent = JSON.stringify(data, null, 2);
+
+      const command = new PutObjectCommand({
+        Bucket: BUCKET_NAME,
+        Key: fileName,
+        Body: fileContent,
+        ContentType: "application/json"
+      });
+
+      await s3.send(command);
+      console.log(`✓ Arquivo "${fileName}" atualizado no B2`);
+      return { success: true, id };
+    } catch (err) {
+      console.error("Erro ao atualizar no B2:", err.message);
+      throw err;
+    }
+  }
+
   async getAll(collection) {
     try {
       const command = new ListObjectsV2Command({

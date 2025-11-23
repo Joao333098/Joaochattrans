@@ -431,6 +431,64 @@ app.get('/api/documents/:id', async (req, res) => {
     }
 });
 
+// Atualizar documento existente
+app.put('/api/documents/:id', async (req, res) => {
+    try {
+        if (!storageConnected) {
+            return res.status(503).json({ 
+                error: 'B2 não disponível',
+                useLocalStorage: true 
+            });
+        }
+
+        const { title, content, lastModified } = req.body;
+        const docData = {
+            id: req.params.id,
+            title,
+            content,
+            lastModified,
+            updatedAt: new Date().toISOString()
+        };
+
+        await b2Storage.update('documents', req.params.id, docData);
+        res.json({ id: req.params.id, updated: true });
+    } catch (error) {
+        console.error('Erro ao atualizar documento:', error);
+        res.status(503).json({ 
+            error: 'Erro ao atualizar documento',
+            useLocalStorage: true 
+        });
+    }
+});
+
+// Atualizar chat
+app.put('/api/chat/:id', async (req, res) => {
+    try {
+        if (!storageConnected) {
+            return res.status(503).json({ error: 'B2 não disponível' });
+        }
+        const chatData = { ...req.body, id: req.params.id, updatedAt: new Date().toISOString() };
+        await b2Storage.update('chatHistory', req.params.id, chatData);
+        res.json({ id: req.params.id, updated: true });
+    } catch (error) {
+        res.status(503).json({ error: 'Erro ao atualizar chat' });
+    }
+});
+
+// Atualizar arquivo
+app.put('/api/files/:id', async (req, res) => {
+    try {
+        if (!storageConnected) {
+            return res.status(503).json({ error: 'B2 não disponível' });
+        }
+        const fileData = { ...req.body, id: req.params.id, updatedAt: new Date().toISOString() };
+        await b2Storage.update('files', req.params.id, fileData);
+        res.json({ id: req.params.id, updated: true });
+    } catch (error) {
+        res.status(503).json({ error: 'Erro ao atualizar arquivo' });
+    }
+});
+
 app.get('/api/documents/download/:id', async (req, res) => {
     try {
         if (!storageConnected) {
