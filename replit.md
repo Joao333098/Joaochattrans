@@ -127,3 +127,14 @@ Preferred communication style: Simple, everyday language.
 - Tratamento de placeholders no config.json (valores "COLE_AQUI" são ignorados)
 - Mensagens de erro atualizadas para orientar configuração correta
 - Sistema de fallback: B2 (se configurado) → IndexedDB (local)
+
+### Migration to BigModel GLM-4 Free API (Nov 23, 2024)
+- Migração completa de Gemini para BigModel (glm-4 gratuito)
+- Removida dependência @google/genai
+- Implementado cliente BigModel nativo via HTTPS
+- Modelos usados: glm-4 (padrão gratuito) para todos os endpoints
+- Web Search ativado por padrão (search_std)
+- Thinking/Reasoning ativado para melhor qualidade de respostas
+- Mantidas chaves separadas por funcionalidade (editor, chat, transcription, fileAnalysis)
+- Config.json atualizado com estrutura BigModel
+- Todas as funcionalidades mantidas: editor, chat, transcrição, análise de imagens, geração de títulos

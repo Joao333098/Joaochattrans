@@ -200,7 +200,7 @@ app.post('/api/generate', async (req, res) => {
         ];
 
         const response = await retryWithBackoff(async () => {
-            return await aiEditor.generateContent('glm-4-plus', messages, {
+            return await aiEditor.generateContent('glm-4', messages, {
                 systemInstruction,
                 temperature,
                 thinking: useThinking,
@@ -244,7 +244,7 @@ app.post('/api/analyze-image', async (req, res) => {
         ];
 
         const response = await retryWithBackoff(async () => {
-            return await aiFileAnalysis.generateContent('glm-4v', messages, {
+            return await aiFileAnalysis.generateContent('glm-4', messages, {
                 webSearch: false
             });
         });
@@ -272,7 +272,7 @@ app.post('/api/generate-title', async (req, res) => {
         ];
 
         const response = await retryWithBackoff(async () => {
-            return await aiEditor.generateContent('glm-4-plus', messages, {
+            return await aiEditor.generateContent('glm-4', messages, {
                 maxTokens: 100,
                 temperature: 0.5,
                 webSearch: false
@@ -297,7 +297,7 @@ app.post('/api/chat', async (req, res) => {
         const { messages, systemInstruction } = req.body;
 
         const response = await retryWithBackoff(async () => {
-            return await aiChat.generateContent('glm-4-reasoning', messages, {
+            return await aiChat.generateContent('glm-4', messages, {
                 systemInstruction: systemInstruction || 'Você é um assistente inteligente e prestativo.',
                 thinking: true,
                 webSearch: true
@@ -344,7 +344,7 @@ app.post('/api/transcription-enhance', async (req, res) => {
         ];
 
         const response = await retryWithBackoff(async () => {
-            return await aiTranscription.generateContent('glm-4-plus', messages, {
+            return await aiTranscription.generateContent('glm-4', messages, {
                 webSearch: false
             });
         });
