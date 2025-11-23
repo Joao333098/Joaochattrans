@@ -88,6 +88,7 @@ class EditorManager {
         document.getElementById('new-doc-btn').addEventListener('click', () => this.newDocument());
         document.getElementById('save-btn').addEventListener('click', () => this.save(true));
         document.getElementById('organize-btn').addEventListener('click', () => this.organizeText());
+        document.getElementById('export-btn').addEventListener('click', () => this.exportTxt());
     }
 
     updateStats() {
@@ -149,10 +150,15 @@ class EditorManager {
     }
 
     async loadLastDocument() {
-        const docs = await this.storage.getAll('documents');
-        if (docs.length > 0) {
-            const lastDoc = docs[docs.length - 1];
-            this.loadDocument(lastDoc);
+        try {
+            const docs = await this.storage.getAll('documents');
+            console.log('Documentos carregados:', docs);
+            if (docs && docs.length > 0) {
+                const lastDoc = docs[docs.length - 1];
+                this.loadDocument(lastDoc);
+            }
+        } catch (error) {
+            console.error('Erro ao carregar último documento:', error);
         }
     }
 
@@ -209,6 +215,27 @@ class EditorManager {
         setTimeout(() => {
             this.saveStatus.textContent = '';
         }, 3000);
+    }
+
+    exportTxt() {
+        const title = this.titleInput.value.trim() || 'documento';
+        const text = this.editor.innerText;
+        
+        if (!text.trim()) {
+            alert('Escreva algo antes de exportar!');
+            return;
+        }
+
+        // Criar blob e baixar
+        const element = document.createElement('a');
+        element.setAttribute('href', 'data:text/plain;charset=utf-8,' + encodeURIComponent(text));
+        element.setAttribute('download', `${title}.txt`);
+        element.style.display = 'none';
+        document.body.appendChild(element);
+        element.click();
+        document.body.removeChild(element);
+        
+        this.showSaveStatus('Exportado em TXT!', true);
     }
 }
 
