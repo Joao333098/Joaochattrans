@@ -285,7 +285,7 @@ app.post('/api/chat', async (req, res) => {
 
         res.json({ text: response.text });
     } catch (error) {
-        console.error('Erro ao processar chat:', error);
+        console.error('Erro ao processar chat:', error.message, error);
         res.status(500).json({ error: 'Erro ao processar solicitação: ' + error.message });
     }
 });

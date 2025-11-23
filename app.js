@@ -400,9 +400,23 @@ class ChatManager {
 
     async newChat() {
         if (this.messages.length > 0) {
+            // Salvar conversa atual no histórico compartilhado
             await this.saveChatToHistory();
+            // Salvar também no storage
+            await this.saveHistory();
         }
-        this.clearChat();
+        
+        // Limpar sem confirmação já que salvamos
+        this.messages = [];
+        this.messagesContainer.innerHTML = `
+            <div class="chat-welcome">
+                <svg width="64" height="64" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+                    <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
+                </svg>
+                <h2>Como posso ajudar?</h2>
+                <p>Envie mensagens, PDFs, fotos e faça perguntas!</p>
+            </div>
+        `;
     }
 
     async saveChatToHistory() {
@@ -571,9 +585,10 @@ class ChatManager {
                 this.addMessage('ai', 'Erro: ' + data.error);
             } else {
                 this.addMessage('ai', data.text);
-                // Salvar conversa no B2 após resposta da IA
-                await this.saveChatToHistory();
             }
+            
+            // Salvar conversa após cada mensagem
+            await this.saveHistory();
         } catch (error) {
             console.error('Erro no chat:', error);
             this.addMessage('ai', 'Desculpe, ocorreu um erro. Tente novamente.');
@@ -666,18 +681,58 @@ class ChatManager {
     }
 
     async saveHistory() {
-        await this.storage.save('chatHistory', {
-            id: 1,
-            messages: this.messages,
-            lastModified: new Date().toISOString()
-        });
+        if (this.messages.length === 0) return;
+        
+        try {
+            const chatData = {
+                id: 1,
+                messages: this.messages,
+                timestamp: Date.now(),
+                date: new Date().toLocaleString(),
+                lastModified: new Date().toISOString()
+            };
+            
+            await this.storage.save('chatHistory', chatData);
+            
+            // Também salvar no localStorage como backup
+            localStorage.setItem('writebox-current-chat', JSON.stringify(chatData));
+        } catch (error) {
+            console.error('Erro ao salvar histórico:', error);
+            // Fallback para localStorage
+            localStorage.setItem('writebox-current-chat', JSON.stringify({
+                id: 1,
+                messages: this.messages,
+                timestamp: Date.now(),
+                date: new Date().toLocaleString()
+            }));
+        }
     }
 
     async loadHistory() {
-        const history = await this.storage.get('chatHistory', 1);
-        if (history && history.messages && history.messages.length > 0) {
-            this.messages = history.messages;
-            this.renderMessages();
+        try {
+            // Tentar carregar do storage primeiro
+            const history = await this.storage.get('chatHistory', 1);
+            if (history && history.messages && history.messages.length > 0) {
+                this.messages = history.messages;
+                this.renderMessages();
+                return;
+            }
+        } catch (error) {
+            console.error('Erro ao carregar do storage:', error);
+        }
+        
+        // Fallback para localStorage
+        try {
+            const localChat = localStorage.getItem('writebox-current-chat');
+            if (localChat) {
+                const data = JSON.parse(localChat);
+                if (data.messages && data.messages.length > 0) {
+                    this.messages = data.messages;
+                    this.renderMessages();
+                }
+            }
+        } catch (error) {
+            console.error('Erro ao carregar do localStorage:', error);
         }
     }
 
