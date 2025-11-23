@@ -168,23 +168,36 @@ app.post('/api/analyze-image', async (req, res) => {
 // Generate title for document
 app.post('/api/generate-title', async (req, res) => {
     try {
+        if (!aiEditor) {
+            return res.status(500).json({ error: 'Editor API key não configurada' });
+        }
+
         const { content } = req.body;
 
-        const response = await ai.models.generateContent({
-            model: 'gemini-2.5-flash',
-            contents: [{
-                role: 'user',
-                parts: [{
-                    text: `Com base no seguinte texto, sugira um título curto (máximo 50 caracteres) e descritivo. Responda APENAS com o título, sem explicações:\n\n${content.substring(0, 500)}`
-                }]
-            }]
+        const response = await retryWithBackoff(async () => {
+            return await aiEditor.models.generateContent({
+                model: 'gemini-2.5-flash',
+                contents: [{
+                    role: 'user',
+                    parts: [{
+                        text: `Com base no seguinte texto, sugira um título curto (máximo 50 caracteres) e descritivo. Responda APENAS com o título, sem explicações:\n\n${content.substring(0, 500)}`
+                    }]
+                }],
+                config: {
+                    thinkingConfig: { thinkingBudget: 0 }
+                }
+            });
         });
 
         const title = response.candidates?.[0]?.content?.parts?.[0]?.text?.trim() || '';
         res.json({ title });
     } catch (error) {
         console.error('Error generating title:', error);
-        res.status(500).json({ error: 'Erro ao gerar título' });
+        if (error.status === 429) {
+            res.status(429).json({ error: 'Limite de requisições atingido. Aguarde alguns segundos e tente novamente.' });
+        } else {
+            res.status(500).json({ error: 'Erro ao gerar título' });
+        }
     }
 });
 
@@ -707,21 +720,30 @@ app.post('/api/documents/save', async (req, res) => {
 app.get('/api/documents/all', async (req, res) => {
     try {
         if (!storageConnected) {
-            return res.status(500).json({ error: 'B2 não conectado' });
+            return res.status(503).json({ 
+                error: 'B2 não disponível',
+                useLocalStorage: true 
+            });
         }
 
         const documents = await b2Storage.getAll('documents');
         res.json(documents);
     } catch (error) {
         console.error('Erro ao buscar documentos:', error);
-        res.status(500).json({ error: 'Erro ao buscar documentos' });
+        res.status(503).json({ 
+            error: 'Erro ao buscar documentos',
+            useLocalStorage: true 
+        });
     }
 });
 
 app.get('/api/documents/:id', async (req, res) => {
     try {
         if (!storageConnected) {
-            return res.status(500).json({ error: 'B2 não conectado' });
+            return res.status(503).json({ 
+                error: 'B2 não disponível',
+                useLocalStorage: true 
+            });
         }
 
         const doc = await b2Storage.get('documents', req.params.id);
@@ -733,21 +755,30 @@ app.get('/api/documents/:id', async (req, res) => {
         res.json(doc);
     } catch (error) {
         console.error('Erro ao buscar documento:', error);
-        res.status(500).json({ error: 'Erro ao buscar documento' });
+        res.status(503).json({ 
+            error: 'Erro ao buscar documento',
+            useLocalStorage: true 
+        });
     }
 });
 
 app.delete('/api/documents/:id', async (req, res) => {
     try {
         if (!storageConnected) {
-            return res.status(500).json({ error: 'B2 não conectado' });
+            return res.status(503).json({ 
+                error: 'B2 não disponível',
+                useLocalStorage: true 
+            });
         }
 
         await b2Storage.delete('documents', req.params.id);
         res.json({ success: true });
     } catch (error) {
         console.error('Erro ao deletar documento:', error);
-        res.status(500).json({ error: 'Erro ao deletar documento' });
+        res.status(503).json({ 
+            error: 'Erro ao deletar documento',
+            useLocalStorage: true 
+        });
     }
 });
 
@@ -755,7 +786,7 @@ app.delete('/api/documents/:id', async (req, res) => {
 app.post('/api/chat/save', async (req, res) => {
     try {
         if (!storageConnected) {
-            return res.status(500).json({ error: 'B2 não conectado' });
+            return res.status(503).json({ error: "B2 não disponível", useLocalStorage: true });
         }
 
         const { messages, timestamp, date } = req.body;
@@ -771,14 +802,14 @@ app.post('/api/chat/save', async (req, res) => {
         res.json({ id: chatData.id });
     } catch (error) {
         console.error('Erro ao salvar chat:', error);
-        res.status(500).json({ error: 'Erro ao salvar chat' });
+        res.status(503).json({ error: 'Erro ao salvar chat', useLocalStorage: true });
     }
 });
 
 app.get('/api/chat/history', async (req, res) => {
     try {
         if (!storageConnected) {
-            return res.status(500).json({ error: 'B2 não conectado' });
+            return res.status(503).json({ error: "B2 não disponível", useLocalStorage: true });
         }
 
         const chats = await b2Storage.getAll('chatHistory');
@@ -786,21 +817,21 @@ app.get('/api/chat/history', async (req, res) => {
         res.json(sorted);
     } catch (error) {
         console.error('Erro ao buscar histórico de chat:', error);
-        res.status(500).json({ error: 'Erro ao buscar histórico de chat' });
+        res.status(503).json({ error: 'Erro ao buscar histórico de chat', useLocalStorage: true });
     }
 });
 
 app.delete('/api/chat/:id', async (req, res) => {
     try {
         if (!storageConnected) {
-            return res.status(500).json({ error: 'B2 não conectado' });
+            return res.status(503).json({ error: "B2 não disponível", useLocalStorage: true });
         }
 
         await b2Storage.delete('chatHistory', req.params.id);
         res.json({ success: true });
     } catch (error) {
         console.error('Erro ao deletar chat:', error);
-        res.status(500).json({ error: 'Erro ao deletar chat' });
+        res.status(503).json({ error: 'Erro ao deletar chat', useLocalStorage: true });
     }
 });
 
@@ -808,7 +839,7 @@ app.delete('/api/chat/:id', async (req, res) => {
 app.post('/api/transcriptions/save', async (req, res) => {
     try {
         if (!storageConnected) {
-            return res.status(500).json({ error: 'B2 não conectado' });
+            return res.status(503).json({ error: "B2 não disponível", useLocalStorage: true });
         }
 
         const { title, content, language, date } = req.body;
@@ -825,14 +856,14 @@ app.post('/api/transcriptions/save', async (req, res) => {
         res.json({ id: transData.id });
     } catch (error) {
         console.error('Erro ao salvar transcrição:', error);
-        res.status(500).json({ error: 'Erro ao salvar transcrição' });
+        res.status(503).json({ error: 'Erro ao salvar transcrição', useLocalStorage: true });
     }
 });
 
 app.get('/api/transcriptions/history', async (req, res) => {
     try {
         if (!storageConnected) {
-            return res.status(500).json({ error: 'B2 não conectado' });
+            return res.status(503).json({ error: "B2 não disponível", useLocalStorage: true });
         }
 
         const transcriptions = await b2Storage.getAll('transcriptions');
@@ -840,21 +871,21 @@ app.get('/api/transcriptions/history', async (req, res) => {
         res.json(sorted);
     } catch (error) {
         console.error('Erro ao buscar transcrições:', error);
-        res.status(500).json({ error: 'Erro ao buscar transcrições' });
+        res.status(503).json({ error: 'Erro ao buscar transcrições', useLocalStorage: true });
     }
 });
 
 app.delete('/api/transcriptions/:id', async (req, res) => {
     try {
         if (!storageConnected) {
-            return res.status(500).json({ error: 'B2 não conectado' });
+            return res.status(503).json({ error: "B2 não disponível", useLocalStorage: true });
         }
 
         await b2Storage.delete('transcriptions', req.params.id);
         res.json({ success: true });
     } catch (error) {
         console.error('Erro ao deletar transcrição:', error);
-        res.status(500).json({ error: 'Erro ao deletar transcrição' });
+        res.status(503).json({ error: 'Erro ao deletar transcrição', useLocalStorage: true });
     }
 });
 
@@ -862,7 +893,7 @@ app.delete('/api/transcriptions/:id', async (req, res) => {
 app.post('/api/files/save', async (req, res) => {
     try {
         if (!storageConnected) {
-            return res.status(500).json({ error: 'B2 não conectado' });
+            return res.status(503).json({ error: "B2 não disponível", useLocalStorage: true });
         }
 
         const { name, size, type, uploadDate, data } = req.body;
@@ -879,35 +910,35 @@ app.post('/api/files/save', async (req, res) => {
         res.json({ id: fileData.id });
     } catch (error) {
         console.error('Erro ao salvar arquivo:', error);
-        res.status(500).json({ error: 'Erro ao salvar arquivo' });
+        res.status(503).json({ error: 'Erro ao salvar arquivo', useLocalStorage: true });
     }
 });
 
 app.get('/api/files/all', async (req, res) => {
     try {
         if (!storageConnected) {
-            return res.status(500).json({ error: 'B2 não conectado' });
+            return res.status(503).json({ error: "B2 não disponível", useLocalStorage: true });
         }
 
         const files = await b2Storage.getAll('files');
         res.json(files);
     } catch (error) {
         console.error('Erro ao buscar arquivos:', error);
-        res.status(500).json({ error: 'Erro ao buscar arquivos' });
+        res.status(503).json({ error: 'Erro ao buscar arquivos', useLocalStorage: true });
     }
 });
 
 app.delete('/api/files/:id', async (req, res) => {
     try {
         if (!storageConnected) {
-            return res.status(500).json({ error: 'B2 não conectado' });
+            return res.status(503).json({ error: "B2 não disponível", useLocalStorage: true });
         }
 
         await b2Storage.delete('files', req.params.id);
         res.json({ success: true });
     } catch (error) {
         console.error('Erro ao deletar arquivo:', error);
-        res.status(500).json({ error: 'Erro ao deletar arquivo' });
+        res.status(503).json({ error: 'Erro ao deletar arquivo', useLocalStorage: true });
     }
 });
 
