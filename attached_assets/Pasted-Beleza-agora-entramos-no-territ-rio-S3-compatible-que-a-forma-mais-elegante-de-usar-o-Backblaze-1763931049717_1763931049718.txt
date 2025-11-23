@@ -1,0 +1,133 @@
+Beleza — agora entramos no território S3-compatible, que é a forma mais elegante de usar o Backblaze B2 com o mesmo estilo da AWS.
+O B2 fornece um endpoint compatível com S3, então você pode usar o AWS SDK v3 para Node.js direto, como se estivesse falando com um primo distante.
+
+Aqui vai o mapa básico para todas as funções principais.
+
+⸻
+
+Configuração inicial (S3 Client para Backblaze B2)
+
+import {
+  S3Client,
+  PutObjectCommand,
+  GetObjectCommand,
+  ListObjectsV2Command,
+  DeleteObjectCommand
+} from "@aws-sdk/client-s3";
+import { writeFileSync } from "fs";
+
+const client = new S3Client({
+  region: "us-west-002",                         // Região do B2
+  endpoint: "https://s3.us-west-002.backblazeb2.com",  // Endpoint S3 do B2
+  credentials: {
+    accessKeyId: "SEU_KEY_ID",
+    secretAccessKey: "SEU_KEY"
+  }
+});
+
+const bucket = "meu-bucket";
+
+Agora temos o cliente pronto para todas as operações.
+
+⸻
+
+Upload de arquivo (PutObject)
+
+import { readFileSync } from "fs";
+
+async function enviar() {
+  const data = readFileSync("local/arquivo.txt");
+
+  await client.send(new PutObjectCommand({
+    Bucket: bucket,
+    Key: "arquivo.txt",
+    Body: data
+  }));
+
+  console.log("Enviado!");
+}
+
+
+⸻
+
+Download de arquivo (GetObject)
+
+async function baixar() {
+  const response = await client.send(new GetObjectCommand({
+    Bucket: bucket,
+    Key: "arquivo.txt"
+  }));
+
+  const stream = await response.Body.transformToByteArray();
+  writeFileSync("baixado.txt", Buffer.from(stream));
+
+  console.log("Baixado!");
+}
+
+
+⸻
+
+Listar arquivos (ListObjectsV2)
+
+async function listar() {
+  const result = await client.send(new ListObjectsV2Command({
+    Bucket: bucket
+  }));
+
+  for (const item of result.Contents || []) {
+    console.log(item.Key, item.Size);
+  }
+}
+
+
+⸻
+
+Deletar arquivo (DeleteObject)
+
+async function deletar() {
+  await client.send(new DeleteObjectCommand({
+    Bucket: bucket,
+    Key: "arquivo.txt"
+  }));
+
+  console.log("Arquivo deletado!");
+}
+
+
+⸻
+
+Criar um bucket (CreateBucket)
+
+Backblaze permite criação via S3 também, desde que sua chave tenha permissão.
+
+import { CreateBucketCommand } from "@aws-sdk/client-s3";
+
+async function criarBucket() {
+  await client.send(new CreateBucketCommand({
+    Bucket: "novo-bucket"
+  }));
+
+  console.log("Bucket criado!");
+}
+
+
+⸻
+
+Obter URL pré-assinada (para download público temporário)
+
+import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
+
+async function urlTemporaria() {
+  const command = new GetObjectCommand({
+    Bucket: bucket,
+    Key: "arquivo.txt"
+  });
+
+  const url = await getSignedUrl(client, command, { expiresIn: 3600 });
+  console.log(url);
+}
+
+
+⸻
+
+Essa abordagem S3 é adorada porque troca a API exclusiva do Backblaze por uma linguagem universal. A partir daí, o B2 se comporta como qualquer serviço compatível com S3, abrindo caminho para integrações, automações e qualquer motorzinho imaginativo que você encaixe em cima.
