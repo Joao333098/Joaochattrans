@@ -2079,6 +2079,15 @@ class TranscriptionManager {
 
 // Initialize app
 (async function() {
+    // Aguardar storage estar pronto
+    await new Promise(resolve => {
+        if (window.storageManager && window.storageManager.db) {
+            resolve();
+        } else {
+            window.addEventListener('storage-ready', resolve);
+        }
+    });
+
     // Usar StorageManager do storage.js (já carregado)
     const storage = window.storageManager;
 
@@ -2088,6 +2097,13 @@ class TranscriptionManager {
     const chat = new ChatManager(storage);
     const files = new FilesManager(storage);
     window.transcription = new TranscriptionManager(storage);
+
+    // Exportar globalmente para HTML onclick handlers
+    window.chat = chat;
+    window.documents = documents;
+    window.editor = editor;
+    window.files = files;
+    window.navigation = navigation;
 
     console.log('✨ Writebox inicializado com sucesso!');
 })();
