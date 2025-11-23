@@ -111,17 +111,6 @@ class BigModelClient {
             messageArray = [];
         }
 
-        const tools = [];
-        
-        // Add web search tool if enabled
-        if (webSearchEnabled && options.webSearch !== false) {
-            tools.push({
-                type: 'web_search',
-                enable: true,
-                search_engine: 'search_std'
-            });
-        }
-
         const requestBody = {
             model: model,
             messages: messageArray,
@@ -139,8 +128,14 @@ class BigModelClient {
             };
         }
 
-        if (tools.length > 0) {
-            requestBody.tools = tools;
+        // Add web search tool if enabled (only if explicitly requested)
+        if (webSearchEnabled && options.webSearch !== false) {
+            requestBody.tools = [
+                {
+                    type: 'web_search',
+                    search_engine: 'search_std'
+                }
+            ];
         }
 
         if (options.systemInstruction) {
@@ -213,7 +208,7 @@ app.post('/api/generate', async (req, res) => {
                 systemInstruction,
                 temperature,
                 thinking: useThinking,
-                webSearch: true
+                webSearch: false
             });
         });
 
@@ -300,7 +295,7 @@ app.post('/api/chat', async (req, res) => {
             return await aiChat.generateContent('glm-4-flash', messages, {
                 systemInstruction: systemInstruction || 'Você é um assistente inteligente e prestativo.',
                 thinking: true,
-                webSearch: true
+                webSearch: false
             });
         });
 
