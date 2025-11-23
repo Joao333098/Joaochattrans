@@ -28,6 +28,9 @@ class NavigationManager {
                 this.closeMenu();
             });
         });
+
+        // Restaurar última página após tudo inicializar
+        setTimeout(() => this.restoreLastPage(), 100);
     }
 
     toggleMenu() {
@@ -52,6 +55,14 @@ class NavigationManager {
         this.pages.forEach(page => {
             page.classList.toggle('active', page.id === `${pageName}-page`);
         });
+
+        // Salvar última página visitada
+        localStorage.setItem('lastPage', pageName);
+    }
+
+    restoreLastPage() {
+        const lastPage = localStorage.getItem('lastPage') || 'editor';
+        this.navigateTo(lastPage);
     }
 }
 
@@ -134,6 +145,7 @@ class EditorManager {
             id: this.currentDoc?.id,
             title,
             content,
+            type: 'editor',
             lastModified: new Date().toISOString()
         };
 
@@ -285,17 +297,24 @@ class DocumentsManager {
             return;
         }
 
-        this.grid.innerHTML = filtered.map(doc => `
-            <div class="doc-card" data-id="${doc.id}">
+        this.grid.innerHTML = filtered.map(doc => {
+            let typeLabel = 'Documento';
+            if (doc.type === 'chat') typeLabel = '💬 Chat';
+            else if (doc.type === 'transcription') typeLabel = '🎤 Transcrição';
+            else if (doc.type === 'editor') typeLabel = '📝 Documento';
+            
+            return `
+            <div class="doc-card" data-id="${doc.id}" data-type="${doc.type || 'editor'}">
+                <div class="doc-card-type">${typeLabel}</div>
                 <div class="doc-card-title">${doc.title}</div>
                 <div class="doc-card-preview">${this.getPreview(doc.content)}</div>
                 <div class="doc-card-meta">
-                    <span>${new Date(doc.lastModified).toLocaleDateString()}</span>
+                    <span>${new Date(doc.lastModified || doc.timestamp).toLocaleDateString()}</span>
                     <span>${this.getWordCount(doc.content)} palavras</span>
                     <button class="download-btn" data-id="${doc.id}" title="Baixar TXT">↓</button>
                 </div>
             </div>
-        `).join('');
+        `}).join('');
 
         // Add click handlers
         this.grid.querySelectorAll('.doc-card').forEach(card => {
@@ -337,8 +356,18 @@ class DocumentsManager {
     async openDocument(id) {
         const doc = await this.storage.get('documents', id);
         if (doc) {
-            this.editorManager.loadDocument(doc);
-            this.navigationManager.navigateTo('editor');
+            // Navegar para página correta baseado no tipo
+            if (doc.type === 'chat') {
+                // TODO: Implementar abertura de chat
+                this.navigationManager.navigateTo('chat');
+            } else if (doc.type === 'transcription') {
+                // TODO: Implementar abertura de transcrição
+                this.navigationManager.navigateTo('transcription');
+            } else {
+                // Padrão: editor
+                this.editorManager.loadDocument(doc);
+                this.navigationManager.navigateTo('editor');
+            }
         }
     }
 
@@ -709,6 +738,7 @@ class ChatManager {
             const chatData = {
                 id: 1,
                 messages: this.messages,
+                type: 'chat',
                 timestamp: Date.now(),
                 date: new Date().toLocaleString(),
                 lastModified: new Date().toISOString()
@@ -805,7 +835,8 @@ class FilesManager {
             const fileData = {
                 name: file.name,
                 size: file.size,
-                type: file.type,
+                mimeType: file.type,
+                type: 'file',
                 uploadDate: new Date().toISOString(),
                 data: await this.fileToBase64(file)
             };
