@@ -442,14 +442,11 @@ class ChatManager {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
-                    message: text,
-                    history: this.messages.slice(0, -1).map(m => ({
-                        role: m.role === 'user' ? 'user' : 'model',
-                        parts: [{ text: m.content }]
+                    messages: this.messages.map(m => ({
+                        role: m.role === 'user' ? 'user' : 'assistant',
+                        content: m.content
                     })),
-                    files,
-                    useThinking,
-                    useSearch
+                    systemInstruction: 'Você é um assistente inteligente e prestativo.'
                 })
             });
 
@@ -457,7 +454,7 @@ class ChatManager {
             if (data.error) {
                 this.addMessage('ai', 'Erro: ' + data.error);
             } else {
-                this.addMessage('ai', data.response, data.thinking);
+                this.addMessage('ai', data.text);
             }
         } catch (error) {
             console.error('Erro no chat:', error);
