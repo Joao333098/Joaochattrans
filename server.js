@@ -66,7 +66,7 @@ if (!isKeyValid(editorKey) || !isKeyValid(chatKey) || !isKeyValid(transcriptionK
     console.error('🔑 Obtenha suas chaves em: https://open.bigmodel.cn');
 }
 
-// BigModel API wrapper
+// BigModel API wrapper using fetch (compatible Node.js 18+)
 class BigModelClient {
     constructor(apiKey) {
         this.apiKey = apiKey;
@@ -74,48 +74,40 @@ class BigModelClient {
     }
 
     async request(endpoint, options = {}) {
-        return new Promise((resolve, reject) => {
-            const url = new URL(`${this.baseURL}${endpoint}`);
-            
-            const requestOptions = {
-                method: options.method || 'POST',
-                headers: {
-                    'Authorization': `Bearer ${this.apiKey}`,
-                    'Content-Type': 'application/json',
-                    ...options.headers
-                }
-            };
-
-            const req = https.request(url, requestOptions, (res) => {
-                let data = '';
-                res.on('data', chunk => data += chunk);
-                res.on('end', () => {
-                    try {
-                        const parsed = JSON.parse(data);
-                        if (res.statusCode >= 400) {
-                            reject(new Error(`BigModel API Error: ${parsed.error?.message || data}`));
-                        } else {
-                            resolve(parsed);
-                        }
-                    } catch (e) {
-                        reject(new Error(`Failed to parse response: ${data}`));
-                    }
-                });
-            });
-
-            req.on('error', reject);
-            
-            if (options.body) {
-                req.write(JSON.stringify(options.body));
+        const url = `${this.baseURL}${endpoint}`;
+        
+        const requestOptions = {
+            method: options.method || 'POST',
+            headers: {
+                'Authorization': `Bearer ${this.apiKey}`,
+                'Content-Type': 'application/json'
             }
-            req.end();
-        });
+        };
+
+        if (options.body) {
+            requestOptions.body = JSON.stringify(options.body);
+        }
+
+        try {
+            const response = await fetch(url, requestOptions);
+            const data = await response.json();
+
+            if (!response.ok) {
+                console.error('BigModel API Error:', data);
+                throw new Error(`API Error (${response.status}): ${data.error?.message || JSON.stringify(data)}`);
+            }
+
+            return data;
+        } catch (error) {
+            console.error('BigModel Request Error:', error.message);
+            throw error;
+        }
     }
 
     async generateContent(model, messages, options = {}) {
         const tools = [];
         
-        // Add web search tool
+        // Add web search tool if enabled
         if (webSearchEnabled && options.webSearch !== false) {
             tools.push({
                 type: 'web_search',
@@ -134,7 +126,7 @@ class BigModelClient {
         };
 
         // Add thinking for reasoning models
-        if (thinkingEnabled && options.thinking !== false && model === 'glm-4-reasoning') {
+        if (thinkingEnabled && options.thinking !== false) {
             requestBody.thinking = {
                 type: 'enabled',
                 budget_tokens: 10000
@@ -152,10 +144,21 @@ class BigModelClient {
             ];
         }
 
-        return this.request('/chat/completions', {
+        const response = await this.request('/chat/completions', {
             method: 'POST',
             body: requestBody
         });
+
+        // Extract text from response
+        let text = '';
+        if (response.choices && response.choices[0]) {
+            const choice = response.choices[0];
+            if (choice.message && choice.message.content) {
+                text = choice.message.content;
+            }
+        }
+
+        return { text, fullResponse: response };
     }
 }
 
@@ -170,7 +173,7 @@ async function retryWithBackoff(fn, maxRetries = 3, initialDelay = 1000) {
         try {
             return await fn();
         } catch (error) {
-            if (error.message.includes('429')) {
+            if (error.message.includes('429') || error.message.includes('Too Many Requests')) {
                 const delay = initialDelay * Math.pow(2, attempt);
                 
                 if (attempt < maxRetries - 1) {
@@ -208,11 +211,10 @@ app.post('/api/generate', async (req, res) => {
             });
         });
 
-        const text = response.choices?.[0]?.message?.content || '';
-        res.json({ text });
+        res.json({ text: response.text });
     } catch (error) {
         console.error('Erro ao gerar conteúdo:', error);
-        res.status(500).json({ error: 'Erro ao gerar conteúdo com IA' });
+        res.status(500).json({ error: 'Erro ao gerar conteúdo com IA: ' + error.message });
     }
 });
 
@@ -228,18 +230,7 @@ app.post('/api/analyze-image', async (req, res) => {
         const messages = [
             {
                 role: 'user',
-                content: [
-                    {
-                        type: 'image_url',
-                        image_url: {
-                            url: `data:image/jpeg;base64,${imageBase64}`
-                        }
-                    },
-                    {
-                        type: 'text',
-                        text: prompt
-                    }
-                ]
+                content: `${prompt}\n\n[Image: data:image/jpeg;base64,${imageBase64}]`
             }
         ];
 
@@ -249,11 +240,10 @@ app.post('/api/analyze-image', async (req, res) => {
             });
         });
 
-        const text = response.choices?.[0]?.message?.content || '';
-        res.json({ text });
+        res.json({ text: response.text });
     } catch (error) {
         console.error('Erro ao analisar imagem:', error);
-        res.status(500).json({ error: 'Erro ao analisar imagem' });
+        res.status(500).json({ error: 'Erro ao analisar imagem: ' + error.message });
     }
 });
 
@@ -279,11 +269,10 @@ app.post('/api/generate-title', async (req, res) => {
             });
         });
 
-        const text = response.choices?.[0]?.message?.content || '';
-        res.json({ title: text.trim() });
+        res.json({ title: response.text.trim() });
     } catch (error) {
         console.error('Erro ao gerar título:', error);
-        res.status(500).json({ error: 'Erro ao gerar título' });
+        res.status(500).json({ error: 'Erro ao gerar título: ' + error.message });
     }
 });
 
@@ -304,8 +293,7 @@ app.post('/api/chat', async (req, res) => {
             });
         });
 
-        const text = response.choices?.[0]?.message?.content || '';
-        res.json({ text });
+        res.json({ text: response.text });
     } catch (error) {
         console.error('Erro ao processar chat:', error);
         res.status(500).json({ error: 'Erro ao processar solicitação: ' + error.message });
@@ -349,8 +337,7 @@ app.post('/api/transcription-enhance', async (req, res) => {
             });
         });
 
-        const text = response.choices?.[0]?.message?.content || '';
-        res.json({ result: text });
+        res.json({ result: response.text });
     } catch (error) {
         console.error('Erro ao processar transcrição:', error);
         res.status(500).json({ error: 'Erro ao processar transcrição: ' + error.message });

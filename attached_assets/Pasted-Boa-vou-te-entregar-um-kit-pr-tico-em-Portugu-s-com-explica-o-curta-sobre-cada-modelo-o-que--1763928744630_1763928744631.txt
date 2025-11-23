@@ -1,0 +1,189 @@
+Boa — vou te entregar um kit prático em Português com:
+	•	explicação curta sobre cada modelo (o que é, quando usar);
+	•	exemplos Node.js prontos (texto e multimodal / imagem) para GLM-4-Flash e GLM-4.1V-Thinking-Flash (e variações FlashX quando aplicável);
+	•	exemplo de uso da Intelligent Agent / Agent Platform (chamada HTTP + breve explicação do que faz);
+	•	onde baixar/ler PDFs grátis sobre agents (links de referência) e indicação de exemplos neles;
+
+Use os exemplos abaixo trocando YOUR_API_KEY pelo seu API key do BigModel (open.bigmodel.cn). Todas as chamadas assumem a base pública da plataforma Zhipu / BigModel; referências oficiais nas fontes indicadas ao final de cada trecho.
+
+⸻
+
+1 — O que é cada modelo (resumo rápido)
+
+GLM-4-Flash
+Modelo de linguagem leve/rápido da família GLM-4, disponibilizado com quota gratuita em algumas versões “Flash”. Bom para chat, completions, extração de entidades, prompts rápidos e aplicações com custo/latência baixos.  ￼
+
+GLM-4.1V-Thinking-Flash (ou GLM-4.1V-Thinking)
+Versão multimodal/visual com foco em visual reasoning (explica raciocínios sobre imagens e vídeos — “thinking” indica modo de raciocínio/chain-of-thought). Use quando precisa que o modelo interprete imagens, gráficos ou faça passo-a-passo de raciocínio visual. Tem páginas e exemplos na doc da BigModel.  ￼
+
+GLM-4-FlashX / GLM-4V-Flash / variantes FlashX
+Variações otimizadas para alta velocidade (inferência rápida / maior concorrência). Escolha quando precisar throughput/latência.  ￼
+
+Agent Platform / Intelligent Agent
+Plataforma no BigModel para criar agents (fluxos com ferramentas, memória, chain-of-tools, integração com web / KB). Fornece APIs para criar, gerenciar e chamar agentes prontos (zero-code/low-code também). Ótimo para montar assistants que usam ferramentas (SQL, search, APIs externas etc.).  ￼
+
+⸻
+
+2 — Exemplo Node.js: GLM-4-Flash (texto) — simples chat/completion
+
+Exemplo usando axios (Node.js). (Endpoint genérico; adapte para o endpoint exato do seu projeto/conta se usar instância privada.)
+
+// node glm4_flash_text.js
+import axios from "axios";
+
+const API_KEY = process.env.BIGMODEL_API_KEY || "YOUR_API_KEY";
+const BASE = "https://open.bigmodel.cn/api/paas/v4" // adapte se sua conta usa outro prefix
+
+async function run() {
+  const url = `${BASE}/model-api/GLM-4-Flash/stream`; // exemplo de path — consulte sua página do modelo
+  const body = {
+    prompt: "Escreva um resumo de 3 frases sobre a fotossíntese.",
+    max_tokens: 200,
+    temperature: 0.2
+  };
+
+  try {
+    const resp = await axios.post(url, body, {
+      headers: {
+        "Authorization": `Bearer ${API_KEY}`,
+        "Content-Type": "application/json"
+      },
+      timeout: 60000
+    });
+    console.log("Resposta do modelo:", resp.data);
+  } catch (err) {
+    console.error("Erro:", err.response?.data || err.message);
+  }
+}
+
+run();
+
+O que faz: requisição normal de completions. Ajuste model/url/params conforme a doc oficial e limites do plano. (GLM-4-Flash costuma ter endpoints e parâmetros similares a outros LLMs; veja a doc de API para nomes exatos dos endpoints).  ￼
+
+⸻
+
+3 — Exemplo Node.js: GLM-4.1V-Thinking-Flash (imagem + texto — multimodal)
+
+Modelos visuais normalmente aceitam multipart/form-data com imagem(s) + prompt. Exemplo com form-data:
+
+// node glm4v_image.js
+import fs from "fs";
+import FormData from "form-data";
+import axios from "axios";
+
+const API_KEY = process.env.BIGMODEL_API_KEY || "YOUR_API_KEY";
+const BASE = "https://open.bigmodel.cn/api/paas/v4"; // adapte se necessário
+
+async function run() {
+  const modelPath = `${BASE}/model-api/GLM-4.1V-Thinking-Flash/predict`; // ajuste conforme doc
+  const form = new FormData();
+  form.append("prompt", "Descreva detalhadamente o gráfico da imagem e identifique a tendência principal.");
+  form.append("image", fs.createReadStream("./grafico.png")); // arquivo local
+
+  try {
+    const resp = await axios.post(modelPath, form, {
+      headers: {
+        ...form.getHeaders(),
+        "Authorization": `Bearer ${API_KEY}`
+      },
+      maxContentLength: Infinity,
+      maxBodyLength: Infinity
+    });
+    console.log("Resposta multimodal:", resp.data);
+  } catch (err) {
+    console.error("Erro multimodal:", err.response?.data || err.message);
+  }
+}
+
+run();
+
+Notas práticas:
+	•	Se o endpoint suportar vídeo, passaria o arquivo de vídeo similarmente (ou informar media_type).
+	•	Muitos endpoints visuais retornam uma estrutura com text e possivelmente explanations/steps. Consulte a página do modelo para nomes de campos.  ￼
+
+⸻
+
+4 — Exemplo Node.js: streaming / resposta por eventos (se precisar de baixa latência)
+
+Se o serviço suportar streaming (sse / chunked), a chamada muda — muitos exemplos na doc mostram WebSocket ou SSE. Aqui um esqueleto com fetch e EventSource seria usado no browser; no Node você pode usar eventsource ou axios com response.data em modo stream. Veja as páginas de SDK / HTTP API da plataforma.  ￼
+
+⸻
+
+5 — Usando a SDK oficial Node.js (recomendado)
+
+Existe um SDK Node.js mantido para a plataforma (repositório oficial/community SDK). Ele simplifica autenticação e endpoints. Repositório: MetaGLM / zhipuai-sdk-nodejs-v4 (GitHub) — instale via npm conforme README e consulte exemplos lá.  ￼
+
+⸻
+
+6 — Exemplo: chamar a Agent Platform (Intelligent Agent) via HTTP (Node.js)
+
+A plataforma de agents tem endpoints para criar / acionar agentes e para subir conhecimento (KB). Exemplo de chamada simples para executar um agente já criado:
+
+// node call_agent.js
+import axios from "axios";
+
+const API_KEY = process.env.BIGMODEL_API_KEY || "YOUR_API_KEY";
+const BASE = "https://open.bigmodel.cn/api/llm-application"; // observe prefix de Agent APIs
+
+async function run() {
+  const agentId = "YOUR_AGENT_ID"; // id do agente que você criou no painel
+  const url = `${BASE}/agent/${agentId}/run`;
+
+  try {
+    const resp = await axios.post(url, {
+      input: "Ajude-me a sumarizar os principais pontos deste contrato e destacar cláusulas de risco."
+    }, {
+      headers: {
+        "Authorization": `Bearer ${API_KEY}`,
+        "Content-Type": "application/json"
+      }
+    });
+    console.log("Agent response:", resp.data);
+  } catch (err) {
+    console.error("Erro agent:", err.response?.data || err.message);
+  }
+}
+
+run();
+
+O que é: pede ao agente que execute sua pipeline (retrieval, chain, ferramentas etc.). Para construir agentes, a doc do Intelligent Agent Development Platform explica os nós, memória, e integração com knowledge base.  ￼
+
+⸻
+
+7 — Sobre “depp” / “depp tbm nó js” — interpretação prática
+
+Você escreveu “depp” — presumi que quis dizer algo como “deep / deep model / GLM deep reasoning” ou outra variante (p.ex. GLM-4.5 / GLM-Z1 / GLM-4.5-Air etc.). As famílias mais profundas/avançadas (GLM-4.5, GLM-Z1, GLM-4.6 etc.) seguem a mesma forma de chamada via API/SDK; troque apenas o nome do modelo no endpoint/param. Se você quis dizer um modelo específico diferente, me avise qual exatamente e te dou o exemplo Node.js já adaptado (mas já inclui os passos gerais aqui). Referências: GLM-4.5 / GLM-Z1 docs e repositórios.  ￼
+
+⸻
+
+8 — PDFs / manuais grátis sobre agents e onde pegar exemplos
+	•	Documentação oficial da Intelligent Agent Development Platform (web docs) — tutorial, APIs e screenshots (pode imprimir para PDF via navegador).  ￼
+	•	Slides / PDF “ChatGLM Agent: 大模型智能体实践与探索” (Tsinghua / pesquisa) — PDF público com teoria e exemplos de agentes. Útil como material acadêmico-prático.  ￼
+	•	Há também relatórios e whitepapers (ex.: “开启AI 智能化新纪元” PDF) que mostram casos de uso práticos com GLM e integrações.  ￼
+
+Observação: a documentação oficial web do BigModel (open.bigmodel.cn) costuma ser a fonte mais completa e está atualizada — você pode imprimir as páginas relevantes como PDF se quiser tê-las off-line.  ￼
+
+⸻
+
+9 — Check-list rápido para rodar local / produção (dicas práticas)
+	1.	Gere API key no painel open.bigmodel.cn e mantenha em process.env.  ￼
+	2.	Use SDK oficial Node.js quando disponível (simplifica streaming, retries, multipart).  ￼
+	3.	Para entrada multimodal (imagem/video), envie multipart/form-data e checar limites de tamanho/formatos na doc do modelo.  ￼
+	4.	Teste primeiro em modo texto (GLM-4-Flash) antes de integrar multimodal.
+	5.	Se precisar de agents com ferramentas (web search, KB), estude a Agent Platform para usar nós de ferramenta/memória.  ￼
+
+⸻
+
+10 — Referências (leitura e links oficiais que usei para montar os exemplos)
+	•	Página GLM-4.1V-Thinking na BigModel (visual reasoning).  ￼
+	•	GLM-4-Flash (atividade / free model info).  ￼
+	•	Repositório / SDK Node.js: zhipuai-sdk-nodejs-v4 (GitHub).  ￼
+	•	SDK / exemplos do portal (SDK examples).  ￼
+	•	Agent Platform / Inteligent Agent docs (BigModel).  ￼
+	•	Slides / PDF sobre ChatGLM Agent (material acadêmico).  ￼
+
+⸻
+
+Se quiser eu faço agora (já aqui) um arquivo .zip com exemplos Node.js (3 arquivos: glm4_flash.js, glm4v_image.js, call_agent.js) pronto para rodar — eu posso gerar o código completo e te mostrar, ou se preferir eu já escrevo os três arquivos prontos no chat para você copiar. Também posso adaptar o exemplo para Express (serviço HTTP) ou para streaming SSE / WebSocket se for o seu caso de uso.
+
+Qual opção prefere: eu te mando já os 3 arquivos completos no chat (prontos para colar) ou quer que eu gere um gist/zip com eles?
