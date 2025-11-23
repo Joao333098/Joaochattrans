@@ -1,18 +1,39 @@
 
 const { S3Client, PutObjectCommand, GetObjectCommand, ListObjectsV2Command, DeleteObjectCommand } = require('@aws-sdk/client-s3');
+const fs = require('fs');
+const path = require('path');
 
-// Configurações B2 S3
+let config = { b2: {} };
+try {
+  const configPath = path.join(__dirname, 'config.json');
+  if (fs.existsSync(configPath)) {
+    config = JSON.parse(fs.readFileSync(configPath, 'utf8'));
+  }
+} catch (error) {
+  console.error('Erro ao carregar config.json para B2:', error);
+}
+
+function getConfigValue(envVar, configValue, defaultValue = '') {
+  if (process.env[envVar]) return process.env[envVar];
+  if (configValue && !configValue.includes('COLE_AQUI')) return configValue;
+  return defaultValue;
+}
+
+const B2_ENDPOINT = getConfigValue('B2_ENDPOINT', config.b2?.endpoint, 'https://s3.us-east-005.backblazeb2.com');
+const B2_REGION = getConfigValue('B2_REGION', config.b2?.region, 'us-east-005');
+const B2_ACCESS_KEY_ID = getConfigValue('B2_ACCESS_KEY_ID', config.b2?.accessKeyId);
+const B2_SECRET_ACCESS_KEY = getConfigValue('B2_SECRET_ACCESS_KEY', config.b2?.secretAccessKey);
+const BUCKET_NAME = getConfigValue('B2_BUCKET_NAME', config.b2?.bucketName, 'writebox-storage');
+
 const s3 = new S3Client({
-  endpoint: "https://s3.us-east-005.backblazeb2.com",
-  region: "us-east-005",
+  endpoint: B2_ENDPOINT,
+  region: B2_REGION,
   credentials: {
-    accessKeyId: "471b66a438ab", 
-    secretAccessKey: "0052e125ca43b2737167b4d89cf59efb2362dc2506"
+    accessKeyId: B2_ACCESS_KEY_ID,
+    secretAccessKey: B2_SECRET_ACCESS_KEY
   },
   forcePathStyle: false
 });
-
-const BUCKET_NAME =  "writebox-storage";
 
 class B2Storage {
   /**

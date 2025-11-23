@@ -20,12 +20,15 @@ async function connectToStorage() {
             console.log('✓ Dados serão salvos no Backblaze B2');
         } else {
             console.error('⚠️  B2 não configurado!');
-            console.error('   Configure as variáveis: B2_KEY_ID, B2_APP_KEY, B2_BUCKET_NAME');
+            console.error('   Configure no config.json ou use variáveis de ambiente:');
+            console.error('   B2_ACCESS_KEY_ID, B2_SECRET_ACCESS_KEY, B2_BUCKET_NAME');
+            console.error('   B2_ENDPOINT (opcional), B2_REGION (opcional)');
             console.error('   Os dados serão salvos apenas no navegador (localStorage)');
         }
         return storageConnected;
     } catch (error) {
         console.error('⚠️  Erro ao conectar B2:', error.message);
+        console.error('   Verifique suas credenciais no config.json');
         console.error('   Os dados serão salvos apenas no navegador (localStorage)');
         storageConnected = false;
         return false;
