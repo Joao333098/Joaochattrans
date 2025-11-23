@@ -1,0 +1,185 @@
+// Sistema de armazenamento com fallback para localStorage
+window.StorageManager = window.StorageManager || class StorageManager {
+        constructor() {
+            this.dbName = 'WriteboxDB';
+            this.db = null;
+            this.useMongoDBWhenAvailable = true;
+        }
+
+    async init() {
+        return new Promise((resolve, reject) => {
+            const request = indexedDB.open(this.dbName, 1);
+
+            request.onerror = () => reject(request.error);
+            request.onsuccess = () => {
+                this.db = request.result;
+                resolve();
+            };
+
+            request.onupgradeneeded = (event) => {
+                const db = event.target.result;
+
+                if (!db.objectStoreNames.contains('documents')) {
+                    db.createObjectStore('documents', { keyPath: 'id', autoIncrement: true });
+                }
+                if (!db.objectStoreNames.contains('files')) {
+                    db.createObjectStore('files', { keyPath: 'id', autoIncrement: true });
+                }
+                if (!db.objectStoreNames.contains('transcriptions')) {
+                    db.createObjectStore('transcriptions', { keyPath: 'id', autoIncrement: true });
+                }
+                if (!db.objectStoreNames.contains('chatHistory')) {
+                    db.createObjectStore('chatHistory', { keyPath: 'id', autoIncrement: true });
+                }
+            };
+        });
+    }
+
+    async save(storeName, data) {
+        try {
+            if (this.useMongoDBWhenAvailable) {
+                if (storeName === 'documents') {
+                    const response = await fetch('/api/documents/save', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(data)
+                    });
+                    if (response.ok) {
+                        const result = await response.json();
+                        return result.id;
+                    }
+                } else if (storeName === 'chatHistory') {
+                    const response = await fetch('/api/chat/save', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(data)
+                    });
+                    if (response.ok) {
+                        const result = await response.json();
+                        return result.id;
+                    }
+                } else if (storeName === 'transcriptions') {
+                    const response = await fetch('/api/transcriptions/save', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(data)
+                    });
+                    if (response.ok) {
+                        const result = await response.json();
+                        return result.id;
+                    }
+                } else if (storeName === 'files') {
+                    const response = await fetch('/api/files/save', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(data)
+                    });
+                    if (response.ok) {
+                        const result = await response.json();
+                        return result.id;
+                    }
+                }
+            }
+        } catch (error) {
+            console.warn('B2 não disponível, usando IndexedDB local');
+        }
+
+        const transaction = this.db.transaction([storeName], 'readwrite');
+        const store = transaction.objectStore(storeName);
+        return new Promise((resolve, reject) => {
+            const request = store.put(data);
+            request.onsuccess = () => resolve(request.result);
+            request.onerror = () => reject(request.error);
+        });
+    }
+
+    async getAll(storeName) {
+        try {
+            if (this.useMongoDBWhenAvailable) {
+                if (storeName === 'documents') {
+                    const response = await fetch('/api/documents/all');
+                    if (response.ok) {
+                        return await response.json();
+                    }
+                } else if (storeName === 'chatHistory') {
+                    const response = await fetch('/api/chat/history');
+                    if (response.ok) {
+                        return await response.json();
+                    }
+                } else if (storeName === 'transcriptions') {
+                    const response = await fetch('/api/transcriptions/history');
+                    if (response.ok) {
+                        return await response.json();
+                    }
+                } else if (storeName === 'files') {
+                    const response = await fetch('/api/files/all');
+                    if (response.ok) {
+                        return await response.json();
+                    }
+                }
+            }
+        } catch (error) {
+            console.warn('B2 não disponível, usando IndexedDB local');
+        }
+
+        const transaction = this.db.transaction([storeName], 'readonly');
+        const store = transaction.objectStore(storeName);
+        return new Promise((resolve, reject) => {
+            const request = store.getAll();
+            request.onsuccess = () => resolve(request.result);
+            request.onerror = () => reject(request.error);
+        });
+    }
+
+    async get(storeName, id) {
+        try {
+            if (this.useMongoDBWhenAvailable && storeName === 'documents') {
+                const response = await fetch(`/api/documents/${id}`);
+                if (response.ok) {
+                    return await response.json();
+                }
+            }
+        } catch (error) {
+            console.warn('B2 não disponível, usando IndexedDB local');
+        }
+
+        const transaction = this.db.transaction([storeName], 'readonly');
+        const store = transaction.objectStore(storeName);
+        return new Promise((resolve, reject) => {
+            const request = store.get(id);
+            request.onsuccess = () => resolve(request.result);
+            request.onerror = () => reject(request.error);
+        });
+    }
+
+    async delete(storeName, id) {
+        try {
+            if (this.useMongoDBWhenAvailable) {
+                if (storeName === 'documents') {
+                    await fetch(`/api/documents/${id}`, { method: 'DELETE' });
+                } else if (storeName === 'chatHistory') {
+                    await fetch(`/api/chat/${id}`, { method: 'DELETE' });
+                } else if (storeName === 'transcriptions') {
+                    await fetch(`/api/transcriptions/${id}`, { method: 'DELETE' });
+                } else if (storeName === 'files') {
+                    await fetch(`/api/files/${id}`, { method: 'DELETE' });
+                }
+            }
+        } catch (error) {
+            console.warn('B2 não disponível, usando IndexedDB local');
+        }
+
+        const transaction = this.db.transaction([storeName], 'readwrite');
+        const store = transaction.objectStore(storeName);
+        return store.delete(id);
+    }
+}
+
+}
+
+(async function() {
+    if (!window.storageManager) {
+        window.storageManager = new StorageManager();
+        await window.storageManager.init();
+    }
+})();
