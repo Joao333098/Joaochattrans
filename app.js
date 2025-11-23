@@ -383,49 +383,58 @@ class DocumentsManager {
 
     async openDocument(id) {
         const doc = await this.storage.get('documents', id);
-        if (doc) {
-            console.log('Abrindo documento:', doc.type, doc.title);
+        if (!doc) {
+            console.error('Documento não encontrado:', id);
+            return;
+        }
+
+        console.log('📂 Abrindo documento:', { type: doc.type, title: doc.title, id: doc.id });
+        
+        // Fechar modal de documentos se estiver aberto
+        const docsPage = document.getElementById('documents-page');
+        
+        // Navegar baseado no tipo do documento
+        if (doc.type === 'chat') {
+            console.log('💬 Navegando para Chat AI...');
+            this.navigationManager.navigateTo('chat');
             
-            // Navegar para página correta baseado no tipo
-            if (doc.type === 'chat') {
-                // Ir para página do chat
-                this.navigationManager.navigateTo('chat');
-                
-                // Aguardar um pouco para garantir que a página foi carregada
-                setTimeout(() => {
-                    if (window.chat && doc.messages) {
-                        // Restaurar mensagens do chat
-                        window.chat.messages = doc.messages;
-                        window.chat.renderMessages();
-                        
-                        // Salvar como conversa atual
-                        localStorage.setItem('writebox-current-chat', JSON.stringify({
-                            id: doc.id,
-                            messages: doc.messages,
-                            timestamp: doc.timestamp || Date.now(),
-                            date: doc.date || new Date().toLocaleString()
-                        }));
-                        
-                        console.log('Chat restaurado com', doc.messages.length, 'mensagens');
-                    }
-                }, 100);
-            } else if (doc.type === 'transcription') {
-                // Ir para página de transcrição
-                this.navigationManager.navigateTo('transcription');
-                
-                setTimeout(() => {
-                    if (window.transcription) {
-                        const transcriptContent = doc.text || doc.content || '';
-                        window.transcription.currentTranscript = transcriptContent;
-                        window.transcription.updateTranscriptDisplay(transcriptContent, '');
-                        console.log('Transcrição restaurada');
-                    }
-                }, 100);
-            } else {
-                // Padrão: editor
-                this.navigationManager.navigateTo('editor');
-                this.editorManager.loadDocument(doc);
-            }
+            setTimeout(() => {
+                if (window.chat && doc.messages) {
+                    window.chat.messages = doc.messages;
+                    window.chat.renderMessages();
+                    
+                    localStorage.setItem('writebox-current-chat', JSON.stringify({
+                        id: doc.id,
+                        messages: doc.messages,
+                        timestamp: doc.timestamp || Date.now(),
+                        date: doc.date || new Date().toLocaleString()
+                    }));
+                    
+                    console.log('✅ Chat restaurado:', doc.messages.length, 'mensagens');
+                } else {
+                    console.warn('⚠️ Chat não está pronto');
+                }
+            }, 200);
+            
+        } else if (doc.type === 'transcription') {
+            console.log('🎤 Navegando para Transcrição...');
+            this.navigationManager.navigateTo('transcription');
+            
+            setTimeout(() => {
+                if (window.transcription) {
+                    const transcriptContent = doc.text || doc.content || '';
+                    window.transcription.currentTranscript = transcriptContent;
+                    window.transcription.updateTranscriptDisplay(transcriptContent, '');
+                    console.log('✅ Transcrição restaurada');
+                } else {
+                    console.warn('⚠️ Transcrição não está pronta');
+                }
+            }, 200);
+            
+        } else {
+            console.log('📝 Navegando para Editor...');
+            this.navigationManager.navigateTo('editor');
+            this.editorManager.loadDocument(doc);
         }
     }
 
