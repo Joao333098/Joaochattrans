@@ -143,8 +143,8 @@ class EditorManager {
             }
             this.showSaveStatus(manual ? 'Salvo!' : 'Salvo automaticamente', true);
         } catch (error) {
-            console.error('Erro ao salvar:', error);
-            this.showSaveStatus('Erro ao salvar', false);
+            console.error('Erro ao salvar documento:', error.message, error);
+            this.showSaveStatus('Erro ao salvar - usando armazenamento local', false);
         }
     }
 
@@ -357,7 +357,7 @@ class ChatManager {
         try {
             await this.storage.save('chatHistory', chatData);
         } catch (error) {
-            console.error('Erro ao salvar chat no B2:', error);
+            console.error('Erro ao salvar chat no B2:', error.message || error);
         }
         
         // Manter localStorage como fallback

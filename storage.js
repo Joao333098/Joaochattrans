@@ -70,11 +70,13 @@ window.StorageManager = window.StorageManager || class StorageManager {
                     if (result.useLocalStorage) {
                         console.warn('B2 indisponível, mudando para IndexedDB local permanentemente');
                         this.useMongoDBWhenAvailable = false;
-                    } else {
+                    } else if (result.id) {
+                        console.log('✅ Salvo no B2:', result.id);
                         return result.id;
                     }
-                } else if (response && response.status === 503) {
-                    const result = await response.json();
+                } else if (response) {
+                    console.warn(`Erro na resposta (${response.status}):`, response.statusText);
+                    const result = await response.json().catch(() => ({}));
                     if (result.useLocalStorage) {
                         console.warn('B2 indisponível, mudando para IndexedDB local permanentemente');
                         this.useMongoDBWhenAvailable = false;
@@ -82,7 +84,7 @@ window.StorageManager = window.StorageManager || class StorageManager {
                 }
             }
         } catch (error) {
-            console.warn('B2 não disponível, mudando para IndexedDB local permanentemente');
+            console.warn('Erro ao conectar B2:', error.message);
             this.useMongoDBWhenAvailable = false;
         }
 
