@@ -332,6 +332,34 @@ app.post('/api/transcription-enhance', async (req, res) => {
     }
 });
 
+// Transcription process endpoint (for all AI tools including translation)
+app.post('/api/transcription/process', async (req, res) => {
+    try {
+        if (!aiTranscription) {
+            return res.status(500).json({ error: 'Transcription API key não configurada' });
+        }
+
+        const { text, action, useThinking = false, targetLang } = req.body;
+
+        let prompt = text;
+        
+        const messages = [
+            { role: 'user', content: prompt }
+        ];
+
+        const response = await retryWithBackoff(async () => {
+            return await aiTranscription.generateContent('glm-4-flash', messages, {
+                temperature: 0.3
+            });
+        });
+
+        res.json({ result: response.text, thinking: null });
+    } catch (error) {
+        console.error('Erro ao processar texto:', error);
+        res.status(500).json({ error: 'Erro ao processar: ' + error.message });
+    }
+});
+
 // Document storage endpoints
 app.post('/api/documents/save', async (req, res) => {
     try {

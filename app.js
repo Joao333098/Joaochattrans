@@ -1919,73 +1919,46 @@ class TranscriptionManager {
         const targetShort = targetLang.split('-')[0];
         const dictKey = `${sourceLang}-${targetShort}`;
         
+        console.log('Tradução ao vivo:', { sourceLang, targetShort, dictKey, text: text.substring(0, 50) });
+        
         // Se idioma origem e destino são iguais, não traduzir
         if (sourceLang === targetShort) {
             translationPanel.innerHTML = text.replace(/\n/g, '<br>');
             return;
         }
         
-        // Tentar tradução com dicionário primeiro
-        if (dict[dictKey]) {
-            const sentences = text.split(/([.!?])/);
-            let translated = '';
-            let hasUnknownWords = false;
-            
-            for (const sentence of sentences) {
-                if (sentence.match(/[.!?]/)) {
-                    translated += sentence;
-                    continue;
-                }
-                
-                const words = sentence.split(/\s+/);
-                const translatedWords = words.map(word => {
-                    if (!word.trim()) return word;
-                    
-                    const cleanWord = word.toLowerCase().replace(/[.,!?;:]/g, '');
-                    const translation = dict[dictKey][cleanWord];
-                    
-                    if (translation) {
-                        if (word[0] === word[0].toUpperCase()) {
-                            return translation.charAt(0).toUpperCase() + translation.slice(1);
-                        }
-                        return translation;
-                    }
-                    hasUnknownWords = true;
-                    return word;
-                });
-                
-                translated += translatedWords.join(' ');
-            }
-            
-            // Se todas as palavras foram traduzidas, usar resultado do dicionário
-            if (!hasUnknownWords) {
-                translationPanel.innerHTML = translated.replace(/\n/g, '<br>');
-                return;
-            }
-        }
-        
-        // Fallback para IA se dicionário não tem o par ou tem palavras desconhecidas
+        // Usar IA diretamente para tradução mais precisa
         try {
-            translationPanel.innerHTML = '<p style="color: var(--accent-color);">⏳ Traduzindo com IA...</p>';
+            translationPanel.innerHTML = '<p style="color: var(--accent-color);">⏳ Traduzindo...</p>';
             
-            const response = await fetch('/api/transcription/translate-live', {
+            const langMap = {
+                'pt': 'português', 'en': 'inglês', 'es': 'espanhol',
+                'fr': 'francês', 'de': 'alemão', 'it': 'italiano',
+                'ru': 'russo', 'ja': 'japonês', 'zh': 'chinês'
+            };
+            
+            const response = await fetch('/api/transcription/process', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
-                    text: text,
+                    text: `Traduza o seguinte texto de ${langMap[sourceLang]} para ${langMap[targetShort]}. Responda APENAS com a tradução, sem explicações:\n\n${text}`,
+                    language: 'pt-BR',
+                    action: 'translate',
+                    useThinking: false,
+                    useSearch: false,
                     targetLang: targetLang
                 })
             });
             
             const data = await response.json();
-            if (data.translation) {
-                translationPanel.innerHTML = data.translation.replace(/\n/g, '<br>');
+            if (data.result) {
+                translationPanel.innerHTML = data.result.replace(/\n/g, '<br>');
             } else {
-                translationPanel.innerHTML = text.replace(/\n/g, '<br>');
+                translationPanel.innerHTML = '<p style="color: var(--error-color);">Erro na tradução</p>';
             }
         } catch (error) {
-            console.error('Erro na tradução:', error);
-            translationPanel.innerHTML = text.replace(/\n/g, '<br>');
+            console.error('Erro na tradução ao vivo:', error);
+            translationPanel.innerHTML = `<p style="color: var(--error-color);">Erro: ${error.message}</p>`;
         }
     }
 
