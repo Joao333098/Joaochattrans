@@ -105,10 +105,25 @@ class BigModelClient {
     }
 
     async generateContent(model, messages, options = {}) {
-        // Ensure messages is an array
-        let messageArray = Array.isArray(messages) ? messages : [];
-        if (!messageArray || messageArray.length === 0) {
-            messageArray = [];
+        // Ensure messages is an array with valid content
+        let messageArray = [];
+        
+        if (Array.isArray(messages)) {
+            messageArray = messages.filter(msg => msg && msg.role && msg.content);
+        }
+
+        // If no valid messages, create a default one
+        if (messageArray.length === 0) {
+            console.warn('No valid messages provided, using default');
+            messageArray = [{ role: 'user', content: 'Olá' }];
+        }
+
+        // Add system instruction if provided
+        if (options.systemInstruction) {
+            messageArray = [
+                { role: 'system', content: options.systemInstruction },
+                ...messageArray
+            ];
         }
 
         const requestBody = {
@@ -138,12 +153,7 @@ class BigModelClient {
             ];
         }
 
-        if (options.systemInstruction) {
-            requestBody.messages = [
-                { role: 'system', content: options.systemInstruction },
-                ...messageArray
-            ];
-        }
+        console.log('BigModel Request:', JSON.stringify(requestBody, null, 2));
 
         const response = await this.request('/chat/completions', {
             method: 'POST',
@@ -286,9 +296,12 @@ app.post('/api/chat', async (req, res) => {
 
         let { messages, systemInstruction } = req.body;
         
-        // Ensure messages is an array
-        if (!Array.isArray(messages)) {
-            messages = [];
+        // Debug log
+        console.log('Chat request received:', { messages, systemInstruction });
+        
+        // Ensure messages is a valid array
+        if (!Array.isArray(messages) || messages.length === 0) {
+            return res.status(400).json({ error: 'messages deve ser um array não-vazio com formato: [{role: "user", content: "..."}]' });
         }
 
         const response = await retryWithBackoff(async () => {
